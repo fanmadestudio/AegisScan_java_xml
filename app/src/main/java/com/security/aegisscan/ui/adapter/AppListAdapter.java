@@ -14,6 +14,7 @@ import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.security.aegisscan.R;
+import com.security.aegisscan.data.model.InstallSourceType;
 import com.security.aegisscan.data.model.RiskLevel;
 import com.security.aegisscan.data.model.ScannedApp;
 import com.security.aegisscan.databinding.ItemScannedAppBinding;
@@ -22,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * RecyclerView Adapter berbasis ViewBinding untuk daftar hasil pindaian aplikasi.
+ * RecyclerView Adapter berbasis ViewBinding untuk daftar hasil pindaian aplikasi v1.2.0.
  */
 public class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.AppViewHolder> {
 
@@ -79,6 +80,24 @@ public class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.AppViewH
         }
     }
 
+    public static void applyInstallSourceBadge(@NonNull TextView badge, @NonNull InstallSourceType type) {
+        switch (type) {
+            case PLAY_STORE:
+                applyBadgeStyle(badge, "Play Store", R.color.color_risk_low, R.color.color_risk_low_bg);
+                break;
+            case TRUSTED_STORE:
+                applyBadgeStyle(badge, "Toko Resmi", R.color.color_badge_info, R.color.color_badge_info_bg);
+                break;
+            case OEM_VERIFIED:
+                applyBadgeStyle(badge, "OEM Verified", R.color.color_badge_info, R.color.color_badge_info_bg);
+                break;
+            case SIDELOADED:
+            default:
+                applyBadgeStyle(badge, "Sideloaded", R.color.color_risk_medium, R.color.color_risk_medium_bg);
+                break;
+        }
+    }
+
     static class AppViewHolder extends RecyclerView.ViewHolder {
         private final ItemScannedAppBinding binding;
 
@@ -96,33 +115,45 @@ public class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.AppViewH
 
             binding.tvAppName.setText(app.getAppName());
 
-            // Installer badge (Play Store vs Sideloaded)
-            if (app.isSideloaded()) {
-                applyBadgeStyle(binding.tvInstallerBadge, "Sideloaded",
-                        R.color.color_risk_medium, R.color.color_risk_medium_bg);
+            // Badge sumber instalasi (Play Store / Toko Resmi / OEM Verified / Sideloaded)
+            applyInstallSourceBadge(binding.tvInstallerBadge, app.getInstallSourceType());
+
+            // Badge Whitelist atau Risiko
+            if (app.isWhitelisted()) {
+                applyBadgeStyle(binding.tvRiskBadge, "Whitelist",
+                        R.color.color_badge_info, R.color.color_badge_info_bg);
             } else {
-                applyBadgeStyle(binding.tvInstallerBadge, "Play Store",
-                        R.color.color_risk_low, R.color.color_risk_low_bg);
+                RiskLevel level = app.getRiskLevel();
+                if (level == RiskLevel.HIGH) {
+                    applyBadgeStyle(binding.tvRiskBadge, "Risiko " + level.getLabel(),
+                            R.color.color_risk_high, R.color.color_risk_high_bg);
+                } else if (level == RiskLevel.MEDIUM) {
+                    applyBadgeStyle(binding.tvRiskBadge, "Risiko " + level.getLabel(),
+                            R.color.color_risk_medium, R.color.color_risk_medium_bg);
+                } else {
+                    applyBadgeStyle(binding.tvRiskBadge, "Risiko " + level.getLabel(),
+                            R.color.color_risk_low, R.color.color_risk_low_bg);
+                }
             }
 
-            // Risk level badge
-            RiskLevel level = app.getRiskLevel();
-            if (level == RiskLevel.HIGH) {
-                applyBadgeStyle(binding.tvRiskBadge, "Risiko " + level.getLabel(),
+            // Badge aplikasi tersembunyi (Hidden App)
+            if (app.isHiddenApp()) {
+                binding.tvHiddenBadge.setVisibility(View.VISIBLE);
+                applyBadgeStyle(binding.tvHiddenBadge, "Tersembunyi",
                         R.color.color_risk_high, R.color.color_risk_high_bg);
-            } else if (level == RiskLevel.MEDIUM) {
-                applyBadgeStyle(binding.tvRiskBadge, "Risiko " + level.getLabel(),
-                        R.color.color_risk_medium, R.color.color_risk_medium_bg);
             } else {
-                applyBadgeStyle(binding.tvRiskBadge, "Risiko " + level.getLabel(),
-                        R.color.color_risk_low, R.color.color_risk_low_bg);
+                binding.tvHiddenBadge.setVisibility(View.GONE);
             }
 
-            int permCount = app.getDangerousPermissions().size();
-            if (permCount == 0) {
+            int totalPerm = app.getPermissionStatuses().size();
+            int grantedPerm = app.getGrantedPermissionCount();
+            if (totalPerm == 0) {
                 binding.tvPermCount.setText("Tidak ada izin berbahaya");
             } else {
-                binding.tvPermCount.setText(permCount + " izin berbahaya");
+                int inactivePerm = totalPerm - grantedPerm;
+                binding.tvPermCount.setText(
+                        totalPerm + " izin sensitif (" + grantedPerm + " aktif, " + inactivePerm + " belum aktif)"
+                );
             }
 
             binding.getRoot().setOnClickListener(new View.OnClickListener() {

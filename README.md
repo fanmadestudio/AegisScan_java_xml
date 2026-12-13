@@ -1,8 +1,8 @@
-# AegisScan — Dokumentasi Lengkap Aplikasi
+# AegisScan v1.2.0 — Dokumentasi Lengkap Aplikasi (Pure Java 17 & XML)
 
-**AegisScan** adalah aplikasi Android berbasis **Java & XML (Material 3)** yang berfungsi sebagai alat **audit keamanan dan privasi aplikasi lokal (*offline-first*)**. Aplikasi ini memindai seluruh aplikasi pengguna (non-sistem) yang terpasang pada perangkat, menganalisis sumber instalasi (*Google Play Store* vs *Sideloaded*), mengaudit 12 izin sensitif Android (termasuk izin berbasis komponen *Accessibility* & *Device Admin*), menghitung *hash* **SHA-256** file APK secara *streaming*, serta menyediakan pemeriksaan opsional ke **VirusTotal API v3**.
+**AegisScan** adalah aplikasi Android berbasis **100% Pure Java 17 & Android XML (Material Components 3 + ViewBinding)** yang berfungsi sebagai alat **audit keamanan aplikasi dan perangkat secara lokal (*offline-first*)**. Aplikasi ini memindai seluruh aplikasi pengguna (non-sistem), memverifikasi sumber instalasi termasuk toko resmi dan sertifikat digital OEM, membedakan izin sensitif **Aktif (*granted*) vs Belum Aktif (*requested*)**, memeriksa status *live* **Layanan Aksesibilitas** dan **Device Admin**, mendeteksi aplikasi tersembunyi (*hidden apps*), menjalankan **Audit Keamanan Perangkat 6 Poin**, mengelola daftar **Whitelist**, mengindeks inventaris hash lokal tersembunyi, menyediakan **Laporan Audit Eksekutif** (*Multi-Activity*), serta pemeriksaan opsional ke **VirusTotal API v3**.
 
-> **Disclaimer Keamanan:** AegisScan adalah alat edukasi dan audit privasi sederhana, bukan pengganti antivirus penuh. Penilaian risiko didasarkan pada heuristik sumber instalasi dan deklarasi izin, sehingga dapat menghasilkan *false positive* maupun *false negative*. Seluruh pemindaian utama berjalan lokal di perangkat; satu-satunya data yang dikirim ke internet adalah *hash* SHA-256 file APK saat pengguna secara eksplisit menekan tombol **Cek Hash di VirusTotal** (file APK tidak pernah diunggah).
+> **Disclaimer Keamanan:** AegisScan adalah alat edukasi dan audit privasi lokal, bukan pengganti antivirus penuh. Penilaian risiko didasarkan pada sumber instalasi, sertifikat OEM, dan izin yang diminta/diaktifkan aplikasi, sehingga dapat menghasilkan *false positive* maupun *false negative*. Seluruh pemindaian utama berjalan lokal di perangkat; satu-satunya data yang dikirim ke internet adalah *hash* SHA-256 file APK saat pengguna menekan tombol **Cek Hash di VirusTotal** (file APK tidak pernah diunggah).
 
 ---
 
@@ -12,15 +12,15 @@
 2. [Dependensi & Library](#2-dependensi--library)
 3. [Arsitektur Aplikasi](#3-arsitektur-aplikasi)
 4. [Struktur Direktori & Peran File](#4-struktur-direktori--peran-file)
-5. [Alur Pengguna & Detail Fitur UI](#5-alur-pengguna--detail-fitur-ui)
-6. [Mesin Pemindai & Algoritma Penilaian Risiko](#6-mesin-pemindai--algoritma-penilaian-risiko)
-7. [Katalog 12 Izin Sensitif Android](#7-katalog-12-izin-sensitif-android)
-8. [Integrasi VirusTotal API v3](#8-integrasi-virustotal-api-v3)
-9. [Konfigurasi Manifest, Keamanan & Privasi](#9-konfigurasi-manifest-keamanan--privasi)
-10. [Desain UI/UX & Sistem Tema (Light / Dark Mode)](#10-desain-uiux--sistem-tema-light--dark-mode)
-11. [Pengujian (Unit Testing & UI Testing)](#11-pengujian-unit-testing--ui-testing)
-12. [Panduan Build & Instalasi](#12-panduan-build--instalasi)
-13. [Batasan Saat Ini & Potensi Pengembangan](#13-batasan-saat-ini--potensi-pengembangan)
+5. [Alur Pengguna & Multi-Activity UI](#5-alur-pengguna--multi-activity-ui)
+6. [Mesin Pemindai & Kebijakan Penilaian Risiko (v1.2.0)](#6-mesin-pemindai--kebijakan-penilaian-risiko-v120)
+7. [Katalog 12 Izin Sensitif Android (Aktif vs Belum Aktif)](#7-katalog-12-izin-sensitif-android-aktif-vs-belum-aktif)
+8. [Audit Keamanan Perangkat (6 Indikator Sistem)](#8-audit-keamanan-perangkat-6-indikator-sistem)
+9. [Manajemen Whitelist & Inventaris Hash Backend Tersembunyi](#9-manajemen-whitelist--inventaris-hash-backend-tersembunyi)
+10. [Integrasi VirusTotal API v3 & Debugging Logcat](#10-integrasi-virustotal-api-v3--debugging-logcat)
+11. [Desain UI/UX & Sistem Tema (Light / Dark Mode)](#11-desain-uiux--sistem-tema-light--dark-mode)
+12. [Pengujian (Unit Testing JUnit 4 & UI Testing Espresso)](#12-pengujian-unit-testing-junit-4--ui-testing-espresso)
+13. [Panduan Build & Instalasi](#13-panduan-build--instalasi)
 
 ---
 
@@ -30,17 +30,16 @@
 | --- | --- |
 | **Nama Aplikasi** | `AegisScan` |
 | **Application ID / Namespace** | `com.security.aegisscan` |
-| **Versi Aplikasi** | `1.0.0` (`versionCode = 1`) |
-| **Bahasa Pemrograman** | Java 17 (`sourceCompatibility` & `targetCompatibility = VERSION_17`) |
-| **UI Toolkit** | Android XML Views + Material Components 3 + ViewBinding |
+| **Versi Aplikasi** | **`1.2.0`** (`versionCode = 4`) |
+| **Bahasa Pemrograman** | **100% Pure Java 17** (tanpa Kotlin / Jetpack Compose) |
+| **UI Toolkit** | Android XML (`res/layout/*.xml`) + Material Components 3 + **ViewBinding** |
+| **Arsitektur & Concurrency** | MVVM (`AndroidViewModel`, `LiveData`/`MutableLiveData`, `ExecutorService`) |
+| **Penyimpanan Lokal** | `SharedPreferences` (`SettingsManager`) & JSON internal (Gson) |
 | **Minimum SDK (`minSdk`)** | API 24 (Android 7.0 Nougat) |
-| **Target SDK (`targetSdk`)** | API 35 (Android 15) |
-| **Compile SDK (`compileSdk`)** | API 35 |
+| **Target & Compile SDK** | API 35 (Android 15) |
 | **Android Gradle Plugin (AGP)** | `8.7.3` |
 | **Gradle Wrapper** | `8.10.2` |
-| **Build Features** | `viewBinding = true` |
 | **Release Optimization** | `isMinifyEnabled = true`, `isShrinkResources = true` (ProGuard/R8) |
-| **Bahasa Antarmuka** | Bahasa Indonesia |
 | **Backup Cloud/ADB** | Dinonaktifkan (`android:allowBackup="false"`) |
 
 ---
@@ -58,64 +57,60 @@ Dikelola melalui Gradle Version Catalog (`gradle/libs.versions.toml`):
 | **UI & Layout** | `androidx.cardview:cardview` | `1.0.0` | Dukungan komponen kartu |
 | **Arsitektur MVVM** | `androidx.lifecycle:lifecycle-viewmodel` | `2.8.7` | `AndroidViewModel` (`ScannerViewModel`) |
 | **Arsitektur MVVM** | `androidx.lifecycle:lifecycle-livedata` | `2.8.7` | State reaktif (`LiveData` / `MutableLiveData`) |
-| **Networking** | `com.squareup.retrofit2:retrofit` | `2.11.0` | HTTP client untuk VirusTotal API v3 |
-| **Networking** | `com.squareup.retrofit2:converter-gson` | `2.11.0` | Parsing JSON `VirusTotalResponse` |
-| **Networking** | `com.squareup.okhttp3:logging-interceptor` | `4.12.0` | Logging HTTP level `BASIC` dengan redaksi header `x-apikey` |
-| **Testing** | `junit:junit` | `4.13.2` | Unit test lokal (`AppScannerEngineTest`) |
-| **Testing** | `androidx.test.ext:junit` | `1.2.1` | Instrumented test runner |
-| **Testing** | `androidx.test.espresso:espresso-core` | `3.6.1` | UI instrumented test |
+| **Networking & JSON** | `com.squareup.retrofit2:retrofit` | `2.11.0` | HTTP client VirusTotal API v3 (`Call<T>`) |
+| **Networking & JSON** | `com.squareup.retrofit2:converter-gson` | `2.11.0` | Parsing JSON VirusTotal & inventaris hash lokal (Gson) |
+| **Networking & JSON** | `com.squareup.okhttp3:logging-interceptor` | `4.12.0` | Logging HTTP level `BASIC` dengan redaksi header `x-apikey` |
+| **Testing** | `junit:junit` | `4.13.2` | Unit test JVM (`RiskScoringUnitTest`, `DeviceSecurityAuditUnitTest`, `AppScannerEngineTest`) |
+| **Testing** | `androidx.test.ext:junit` | `1.2.1` | Runner AndroidJUnit4 & `ActivityScenarioRule` |
+| **Testing** | `androidx.test.espresso:espresso-core` | `3.6.1` | UI testing XML (`AegisScanUiTest`, `MainActivityUiTest`, `SettingsAndDetailUiTest`) |
 
 ---
 
 ## 3. Arsitektur Aplikasi
 
-AegisScan menerapkan pola **MVVM (Model–View–ViewModel)** dengan pemisahan lapisan (*layered architecture*) antara lapisan UI dan lapisan Data.
-
 ```mermaid
 flowchart TD
-    subgraph UI["UI Layer (Activities & Adapter)"]
-        Main["MainActivity<br/>(Dashboard, Filter, Search)"]
-        Detail["AppDetailActivity<br/>(Detail Risiko, Izin, SHA-256, VT)"]
-        Settings["SettingsActivity<br/>(API Key, Panduan, Disclaimer)"]
-        Adapter["AppListAdapter<br/>(RecyclerView + ViewBinding)"]
+    subgraph UI["UI Layer (4 Activities + Adapter — XML & ViewBinding)"]
+        Main["MainActivity<br/>(Dashboard, Audit Perangkat, Filter, Search)"]
+        Detail["AppDetailActivity<br/>(Detail Risiko, Izin Aktif/Belum Aktif, SHA-256, VT, Whitelist)"]
+        Settings["SettingsActivity<br/>(API Key, Manajemen Whitelist, Disclaimer)"]
+        Report["SecurityReportActivity<br/>(Laporan Eksekutif 8 Extras & Share ACTION_SEND)"]
+        Adapter["AppListAdapter<br/>(RecyclerView + Badge OEM/Whitelist/Hidden)"]
     end
 
     subgraph VM["ViewModel Layer"]
         SVM["ScannerViewModel<br/>(LiveData + SingleThread ExecutorService)"]
     end
 
-    subgraph Data["Data Layer"]
-        Engine["AppScannerEngine<br/>(PackageManager + Risk Engine + SHA-256)"]
-        Catalog["PermissionCatalog<br/>(12 Izin Sensitif & Deskripsi)"]
+    subgraph Data["Data Layer (Pure Java + Android Services)"]
+        Engine["AppScannerEngine<br/>(PackageManager, Signature OEM, Live A11y/Admin)"]
+        Policy["RiskScoringPolicy<br/>(Pure Java JVM-Testable)"]
+        Audit["DeviceSecurityAuditor + DeviceSecurityEvaluator<br/>(6 Indikator Sistem + Share Formatter)"]
+        Catalog["PermissionCatalog<br/>(12 Izin Sensitif)"]
         Cache["ScanCacheRepository<br/>(In-Memory Thread-Safe Singleton)"]
-        Prefs["SettingsManager<br/>(SharedPreferences MODE_PRIVATE)"]
+        Prefs["SettingsManager<br/>(SharedPreferences: API Key + Whitelist)"]
+        Inv["AppHashInventoryRepository<br/>(Hidden Backend JSON + Atomic Write)"]
         Net["RetrofitClient + VirusTotalApi<br/>(GET /api/v3/files/{hash})"]
     end
 
     Main --> SVM
     Main --> Adapter
+    Main -.->|"Explicit Intent (8 extras)"| Report
     Detail --> SVM
     Detail --> Cache
     Detail --> Prefs
     Settings --> Prefs
+    Settings --> Cache
 
     SVM --> Engine
+    SVM --> Audit
     SVM --> Cache
+    SVM --> Prefs
+    SVM --> Inv
     SVM --> Net
+    Engine --> Policy
     Engine --> Catalog
 ```
-
-### Prinsip Desain Teknis Utama
-
-1. **Pemrosesan Asinkron Aman (Anti-ANR):**
-   - `ScannerViewModel` menggunakan `Executors.newSingleThreadExecutor()` untuk menjalankan pemindaian aplikasi dan perhitungan *hash* SHA-256 di *background thread*.
-   - `AtomicBoolean isScanning` mencegah eksekusi pemindaian ganda secara bersamaan.
-   - Permintaan jaringan VirusTotal berjalan asinkron via `Call.enqueue(...)` dari Retrofit dan otomatis dibatalkan (`activeVtCall.cancel()`) jika ada permintaan baru atau saat `ViewModel.onCleared()` dipanggil.
-2. **Transfer Data Lintas Activity Tanpa Serialization Bottleneck:**
-   - Objek `ScannedApp` menyimpan `Drawable icon` yang tidak efisien/tidak aman dikirim lewat `Intent` `Parcelable`/`Bundle` (berisiko `TransactionTooLargeException`).
-   - Hasil pemindaian disimpan di `ScanCacheRepository` (singleton `LinkedHashMap` yang disinkronisasi). `MainActivity` cukup mengirim `packageName` melalui `Intent` (`EXTRA_PACKAGE_NAME`), lalu `AppDetailActivity` mengambil objek lengkapnya dari cache.
-3. **Immutability pada Model:**
-   - Daftar `dangerousPermissions` dan `riskReasons` pada `ScannedApp` dibungkus dengan `Collections.unmodifiableList(...)` agar tidak termutasi secara tidak sengaja.
 
 ---
 
@@ -123,370 +118,219 @@ flowchart TD
 
 ```text
 AegisScan_java_xml/
-├── build.gradle.kts                         # Root Gradle build script
-├── settings.gradle.kts                      # Konfigurasi repository & modul (:app)
-├── gradle.properties                        # JVM args, AndroidX, nonTransitiveRClass
+├── build.gradle.kts                                   # Root Gradle build script
+├── settings.gradle.kts                                # Konfigurasi repository & modul (:app)
+├── gradle.properties                                  # JVM args, AndroidX, nonTransitiveRClass
 ├── gradle/
-│   ├── libs.versions.toml                   # Version Catalog dependensi & plugin
-│   └── wrapper/gradle-wrapper.properties    # Gradle 8.10.2
+│   ├── libs.versions.toml                             # Version Catalog dependensi & plugin
+│   └── wrapper/gradle-wrapper.properties              # Gradle 8.10.2
 ├── dist/
-│   └── app-debug.apk                        # Build APK debug siap uji
+│   └── app-debug.apk                                  # Build APK debug v1.2.0 siap uji
 └── app/
-    ├── build.gradle.kts                     # Konfigurasi modul aplikasi (SDK, Java 17, ViewBinding, deps)
-    ├── proguard-rules.pro                   # Aturan keep untuk model Gson & Retrofit2
+    ├── build.gradle.kts                               # Modul app (versionCode=4, versionName="1.2.0", Java 17)
+    ├── proguard-rules.pro                             # Aturan keep untuk Gson models & Retrofit2
     └── src/
         ├── main/
-        │   ├── AndroidManifest.xml          # Izin, <queries>, deklarasi 3 Activity
+        │   ├── AndroidManifest.xml                    # Izin, <queries>, deklarasi 4 Activity
         │   ├── java/com/security/aegisscan/
         │   │   ├── data/
         │   │   │   ├── local/
-        │   │   │   │   ├── ScanCacheRepository.java     # Singleton in-memory cache hasil scan & SHA-256
-        │   │   │   │   └── SettingsManager.java         # Penyimpanan lokal API Key VirusTotal
+        │   │   │   │   ├── AppHashInventoryRepository.java  # Backend inventaris hash JSON tersembunyi + cache sharing
+        │   │   │   │   ├── ScanCacheRepository.java         # Singleton in-memory cache hasil scan, SHA-256 & whitelist
+        │   │   │   │   └── SettingsManager.java             # SharedPreferences: VirusTotal API Key & Whitelist Set
         │   │   │   ├── model/
-        │   │   │   │   ├── RiskLevel.java               # Enum HIGH, MEDIUM, LOW + label Indonesia
-        │   │   │   │   ├── ScannedApp.java              # POJO data aplikasi hasil analisis
-        │   │   │   │   └── VirusTotalResponse.java      # POJO JSON respons VirusTotal API v3
+        │   │   │   │   ├── AppHashInventory.java            # Model JSON inventaris apk_sha256 & signing_cert_sha256
+        │   │   │   │   ├── DeviceSecurityAudit.java         # Model hasil audit 6 indikator sistem perangkat
+        │   │   │   │   ├── InstallSourceType.java           # Enum PLAY_STORE, TRUSTED_STORE, OEM_VERIFIED, SIDELOADED
+        │   │   │   │   ├── PermissionStatus.java            # Model izin sensitif (granted vs requested, critical)
+        │   │   │   │   ├── RiskLevel.java                   # Enum HIGH, MEDIUM, LOW
+        │   │   │   │   ├── ScannedApp.java                  # POJO lengkap aplikasi hasil analisis v1.2.0
+        │   │   │   │   └── VirusTotalResponse.java          # POJO respons VirusTotal API v3
         │   │   │   ├── remote/
-        │   │   │   │   ├── RetrofitClient.java          # Singleton Retrofit + OkHttp + header redaction
-        │   │   │   │   └── VirusTotalApi.java           # Interface endpoint GET api/v3/files/{hash}
+        │   │   │   │   ├── RetrofitClient.java              # Singleton Retrofit + OkHttp + redaksi header x-apikey
+        │   │   │   │   └── VirusTotalApi.java               # Endpoint GET api/v3/files/{hash}
         │   │   │   └── scanner/
-        │   │   │       ├── AppScannerEngine.java        # Pemindai PackageManager, evaluator risiko, SHA-256
-        │   │   │       └── PermissionCatalog.java       # Katalog 12 izin sensitif (6 kritis, 6 biasa)
+        │   │   │       ├── AppScannerEngine.java            # Pemindai paket, toko resmi, OEM signature, live A11y/Admin
+        │   │   │       ├── DeviceSecurityAuditor.java       # Pembaca 6 sinyal keamanan OS + Logcat AegisScan.Audit
+        │   │   │       ├── DeviceSecurityEvaluator.java     # Pure Java evaluator 6 indikator + formatter laporan share
+        │   │   │       ├── PermissionCatalog.java           # Katalog 12 izin sensitif (6 kritis, 6 biasa)
+        │   │   │       └── RiskScoringPolicy.java           # Pure Java kebijakan skor risiko v1.2.0
         │   │   └── ui/
         │   │       ├── activities/
-        │   │       │   ├── MainActivity.java            # Dashboard utama & daftar aplikasi
-        │   │       │   ├── AppDetailActivity.java       # Detail risiko, izin, hash, VirusTotal, aksi cepat
-        │   │       │   └── SettingsActivity.java        # Konfigurasi API Key, panduan, disclaimer
+        │   │       │   ├── MainActivity.java                # Dashboard utama, audit perangkat, filter 5 chip, laporan
+        │   │       │   ├── AppDetailActivity.java           # Detail risiko, izin aktif/belum aktif, VT, Whitelist, A11y
+        │   │       │   ├── SettingsActivity.java            # API Key VirusTotal, Manajemen Whitelist, disclaimer
+        │   │       │   └── SecurityReportActivity.java      # Laporan audit eksekutif (8 extras) & share ACTION_SEND
         │   │       ├── adapter/
-        │   │       │   └── AppListAdapter.java          # RecyclerView Adapter & helper badge pill
+        │   │       │   └── AppListAdapter.java              # Adapter RecyclerView + badge OEM/Whitelist/Hidden
         │   │       └── viewmodel/
-        │   │           └── ScannerViewModel.java        # State management (Scan, Summary, Filter, Hash, VT)
+        │   │           └── ScannerViewModel.java            # State MVVM + trigger background hash inventory
         │   └── res/
-        │       ├── drawable/
-        │       │   ├── bg_badge_pill.xml                # Latar badge bulat (pill) untuk status
-        │       │   ├── bg_stat_tile.xml                 # Latar semi-transparan tile statistik
-        │       │   ├── bg_summary_gradient.xml          # Gradien Cyber Slate untuk Summary Card
-        │       │   ├── ic_copy.xml                      # Ikon salin hash
-        │       │   ├── ic_launcher.xml                  # Ikon launcher aplikasi
-        │       │   ├── ic_open_external.xml             # Ikon tautan eksternal
-        │       │   ├── ic_search.xml                    # Ikon pencarian
-        │       │   ├── ic_settings.xml                  # Ikon pengaturan di toolbar
-        │       │   └── ic_shield.xml                    # Ikon perisai AegisScan
+        │       ├── drawable/                                # Vector icons & shapes (pill, tile, gradient)
         │       ├── layout/
-        │       │   ├── activity_main.xml                # Layout Dashboard (CoordinatorLayout + AppBarLayout)
-        │       │   ├── activity_app_detail.xml          # Layout Detail Aplikasi (NestedScrollView + 5 Card)
-        │       │   ├── activity_settings.xml            # Layout Pengaturan (3 Card)
-        │       │   ├── item_scanned_app.xml             # Item kartu aplikasi di RecyclerView
-        │       │   └── item_permission_detail.xml       # Item baris izin sensitif di halaman detail
-        │       ├── menu/
-        │       │   └── menu_main.xml                    # Menu toolbar MainActivity (ikon Pengaturan)
-        │       ├── values/
-        │       │   ├── colors.xml                       # Palet warna Light Mode & Summary Gradient
-        │       │   ├── strings.xml                      # Seluruh teks UI Bahasa Indonesia
-        │       │   └── themes.xml                       # Theme.AegisScan (Material3 Light)
-        │       └── values-night/
-        │           ├── colors.xml                       # Palet warna Dark Mode
-        │           └── themes.xml                       # Theme.AegisScan (Material3 Dark)
+        │       │   ├── activity_main.xml                    # Dashboard (Summary + Device Audit + Scan/Report + 5 Chips)
+        │       │   ├── activity_app_detail.xml              # Detail aplikasi + Whitelist + A11y + Uninstall
+        │       │   ├── activity_settings.xml                # Pengaturan API Key + Manajemen Whitelist + Panduan
+        │       │   ├── activity_security_report.xml         # Laporan audit eksekutif + tombol Bagikan Laporan
+        │       │   ├── item_scanned_app.xml                 # Item kartu aplikasi + badge Tersembunyi
+        │       │   ├── item_permission_detail.xml           # Item izin dengan pill AKTIF / BELUM AKTIF & KRITIS
+        │       │   ├── item_device_audit.xml                # Item baris indikator audit perangkat
+        │       │   └── item_whitelist_app.xml               # Item aplikasi Whitelist di Pengaturan
+        │       ├── menu/menu_main.xml                       # Menu toolbar Pengaturan
+        │       ├── values/                                  # colors.xml, strings.xml, themes.xml (Light Mode)
+        │       └── values-night/                            # colors.xml, themes.xml (Dark Mode)
         ├── androidTest/java/com/security/aegisscan/
-        │   ├── EspressoTestActions.java                 # Helper ViewAction nestedScrollTo() untuk NestedScrollView
-        │   ├── MainActivityUiTest.java                  # 4 Espresso UI Test untuk Dashboard (MainActivity)
-        │   └── SettingsAndDetailUiTest.java             # 2 Espresso UI Test untuk SettingsActivity & AppDetailActivity
+        │   ├── EspressoTestActions.java                     # Helper nestedScrollTo() untuk NestedScrollView
+        │   ├── AegisScanUiTest.java                         # 5 Espresso UI Test utama v1.2.0 (Dashboard, Chips, Settings, Report)
+        │   ├── MainActivityUiTest.java                      # 4 Espresso UI Test Dashboard
+        │   └── SettingsAndDetailUiTest.java                 # 2 Espresso UI Test Settings & AppDetailActivity
         └── test/java/com/security/aegisscan/
-            └── AppScannerEngineTest.java                # 5 Unit Test JUnit 4 untuk evaluateRisk()
+            ├── RiskScoringUnitTest.java                     # 12 Unit Test JUnit 4 untuk RiskScoringPolicy
+            ├── DeviceSecurityAuditUnitTest.java             # 9 Unit Test JUnit 4 untuk DeviceSecurityEvaluator, Catalog & Report
+            └── AppScannerEngineTest.java                    # 6 Unit Test JUnit 4 untuk klasifikasi sumber & helper evaluasi
 ```
 
 ---
 
-## 5. Alur Pengguna & Detail Fitur UI
+## 5. Alur Pengguna & Multi-Activity UI
 
-```mermaid
-flowchart LR
-    A["MainActivity<br/>(Dashboard)"] -->|"Klik Mulai Pemindaian /<br/>Pindai Ulang"| B["Background Scan<br/>(Progress 0-100%)"]
-    B --> C["Tampilkan Ringkasan &<br/>Daftar Aplikasi Terurut"]
-    C -->|"Filter Chip /<br/>Pencarian"| C
-    C -->|"Klik Item Aplikasi"| D["AppDetailActivity"]
-    A -->|"Klik Ikon Pengaturan"| E["SettingsActivity"]
-    D -->|"Auto-load di background"| F["Hitung SHA-256 APK"]
-    F -->|"Salin Hash"| G["Clipboard + Snackbar"]
-    F -->|"Cek Hash di VirusTotal"| H{"API Key<br/>Tersedia?"}
-    H -->|"Tidak"| I["Dialog Arahkan ke<br/>SettingsActivity"]
-    I --> E
-    H -->|"Ya"| J["GET VirusTotal API v3"]
-    J -->|"Ditemukan"| K["Tampilkan Statistik Vendor<br/>+ Tombol Web VirusTotal"]
-    D -->|"Tindakan Cepat"| L["Android App Info<br/>(Cabut Izin / Uninstall)"]
-```
-
-### A. `MainActivity` (Dashboard Utama)
-- **Toolbar:** Menampilkan ikon perisai (`ic_shield`), judul **AegisScan**, dan menu ikon **Pengaturan** (`action_settings`) menuju `SettingsActivity`.
-- **Kartu Ringkasan Keamanan (*Summary Card*):** Kartu gradien gelap (*Cyber Slate*) dengan 4 ubin statistik secara *real-time*:
-  1. **Total Aplikasi** (`tvStatTotal`)
-  2. **Risiko Tinggi** (`tvStatHigh`)
-  3. **Risiko Sedang** (`tvStatMedium`)
-  4. **Sideloaded** (`tvStatSideloaded`)
-- **Tombol Aksi Pemindaian (`btnStartScan`):**
-  - Status `IDLE`: *"Mulai Pemindaian"*
-  - Status `SCANNING`: Dinonaktifkan, menampilkan `"Memindai… X%"`, disertai `LinearProgressIndicator` dan status `"scanned/total • namaAplikasi"`.
-  - Status `COMPLETED`: *"Pindai Ulang"*
-- **Pencarian (`etSearch`):** Memfilter daftar secara *real-time* berdasarkan **nama aplikasi** maupun **package name** (*case-insensitive*).
-- **Filter Chips (`chipGroupFilter`):** Seleksi tunggal (`singleSelection = true`, `selectionRequired = true`) dengan 4 opsi:
-  - **Semua** (`ALL`)
-  - **Tinggi** (`HIGH`)
-  - **Sedang** (`MEDIUM`)
-  - **Sideloaded** (`SIDELOADED`)
-- **Daftar Aplikasi (`rvApps` / `AppListAdapter`):** Setiap item (`item_scanned_app.xml`) menampilkan ikon aplikasi, nama aplikasi, *badge* sumber instalasi (**Play Store** / **Sideloaded**), *badge* tingkat risiko (**Risiko Tinggi / Sedang / Aman**), dan jumlah izin berbahaya.
-- **Penanganan Empty State (`tvEmptyState`):** Menampilkan pesan kontekstual sesuai kondisi (`IDLE`, `SCANNING`, hasil filter/pencarian kosong, atau tidak ada aplikasi pengguna).
-- **Pemulihan Cache Otomatis:** Jika `ScannerViewModel` dibuat ulang sementara `ScanCacheRepository` sudah memiliki data, hasil pemindaian langsung dipulihkan tanpa perlu memindai ulang.
-
-### B. `AppDetailActivity` (Detail Aplikasi)
-Menerima `EXTRA_PACKAGE_NAME` dari `MainActivity` dan mengambil `ScannedApp` dari `ScanCacheRepository`. Jika cache kosong (misal proses dibunuh sistem), menampilkan `Toast` dan menutup halaman dengan aman.
-
-Terdiri dari 5 kartu informasi dalam `NestedScrollView`:
-1. **App Header Card:** Ikon 64dp, nama aplikasi, badge sumber instalasi & badge risiko, `Package Name` (*selectable*), `Versi`, `Sumber Instalasi`, dan `Path APK` (*selectable*).
-2. **Risk Reasons Card:** Warna latar dan judul menyesuaikan tingkat risiko (Merah untuk Tinggi, Kuning/Oranye untuk Sedang, Hijau untuk Aman) beserta daftar poin alasan penilaian risiko.
-3. **Izin Sensitif Card:** Menampilkan jumlah izin terdeteksi (`Izin Sensitif (N)`). Setiap izin (`item_permission_detail.xml`) menampilkan label Bahasa Indonesia, tag **KRITIS** (jika izin kritis), kode konstanta izin (mis. `READ_SMS`), dan penjelasan bahayanya.
-4. **Analisis Hash & VirusTotal Card:**
-   - Otomatis menghitung **SHA-256** file APK di *background* saat halaman dibuka (menggunakan nilai cache jika sudah pernah dihitung).
-   - Tombol **Salin Hash** (`btnCopyHash`) menyalin ke clipboard dengan notifikasi `Snackbar`.
-   - Tombol **Cek Hash di VirusTotal** (`btnCheckVirusTotal`): jika API Key belum diisi, memunculkan dialog `MaterialAlertDialogBuilder` dengan pintasan ke `SettingsActivity`.
-   - Kartu hasil VirusTotal (`cardVtResult`) menampilkan rincian vendor (*Berbahaya*, *Mencurigakan*, *Tidak terdeteksi*, *Aman*) dengan warna semantik dan tombol **Lihat laporan lengkap di VirusTotal** (`https://www.virustotal.com/gui/file/{sha256}`).
-5. **Tindakan Cepat Card:** Tombol merah **Buka Pengaturan Aplikasi / Uninstall** yang meluncurkan `Settings.ACTION_APPLICATION_DETAILS_SETTINGS` untuk `package:<packageName>` agar pengguna dapat menghentikan paksa, mencabut izin, atau menghapus aplikasi.
-
-### C. `SettingsActivity` (Pengaturan)
-Terdiri dari 3 kartu:
-1. **API Key VirusTotal:** Input teks bertipe sandi (`textPassword` dengan `password_toggle`) dan tombol **Simpan**. Menyimpan atau menghapus (jika kosong) API key ke `SharedPreferences` (`aegisscan_settings`) melalui `SettingsManager`.
-2. **Cara Mendapatkan API Key Gratis:** Panduan 4 langkah pendaftaran akun gratis VirusTotal (kuota 4 permintaan/menit & 500/hari) beserta tombol **Buka virustotal.com** menuju `https://www.virustotal.com/gui/join-us`.
-3. **Disclaimer Keamanan:** Penjelasan keterbatasan heuristik dan jaminan privasi aplikasi.
+1. **`MainActivity` (Dashboard Utama):**
+   - **Ringkasan Keamanan (Summary Card):** Menampilkan *Total Aplikasi*, *Risiko Tinggi*, *Risiko Sedang*, dan *Sideloaded* (aplikasi Whitelist dikecualikan dari hitungan Risiko Tinggi/Sedang).
+   - **Kartu Audit Keamanan Perangkat (6 Poin):** Menampilkan status keseluruhan (*Aman / Perhatian / Berisiko*), rincian 6 indikator yang dapat diperluas (*expand/collapse*), dan 3 tombol pintas Implicit Intent (*Kunci Layar*, *Opsi Pengembang*, *Aksesibilitas*).
+   - **Aksi Utama:** Tombol **Mulai Pemindaian / Pindai Ulang** dan tombol **Laporan Audit** (meluncurkan `SecurityReportActivity` via Explicit Intent dengan 8 extra).
+   - **Pencarian & 5 Filter Chips:** Pencarian nama/package secara *real-time* + seleksi tunggal 5 chip: **Semua**, **Tinggi**, **Sedang**, **Aman**, **Sideloaded**.
+2. **`AppDetailActivity` (Detail Aplikasi):**
+   - Header informasi paket lengkap dengan badge **Play Store / Toko Resmi / OEM Verified / Sideloaded**, **Risiko**, **Whitelist**, dan **Tersembunyi**.
+   - Kartu alasan risiko asli (tetap ditampilkan sebagai edukasi meski aplikasi masuk Whitelist).
+   - Daftar izin sensitif dengan pembeda visual **AKTIF** vs **BELUM AKTIF** dan tag **KRITIS**.
+   - SHA-256 (memanfaatkan *cache sharing* dari inventaris hash backend tersembunyi) + **Cek Hash di VirusTotal**.
+   - Tindakan cepat: tombol **Tandai Terpercaya (Whitelist) / Hapus dari Whitelist**, tombol **Buka Pengaturan Aksesibilitas** (`Settings.ACTION_ACCESSIBILITY_SETTINGS`, tampil bila aplikasi mendeklarasikan/mengaktifkan izin Aksesibilitas), dan tombol **Buka Pengaturan Aplikasi / Uninstall**.
+3. **`SecurityReportActivity` (Laporan Audit Eksekutif):**
+   - Menerima 8 data Explicit Intent: `EXTRA_TOTAL_APPS`, `EXTRA_HIGH_RISK_COUNT`, `EXTRA_MEDIUM_RISK_COUNT`, `EXTRA_LOW_RISK_COUNT`, `EXTRA_SIDELOADED_COUNT`, `EXTRA_HIDDEN_APPS_COUNT`, `EXTRA_DEVICE_AUDIT_SUMMARY`, dan `EXTRA_HIGH_RISK_APP_NAMES`.
+   - Menampilkan statistik 6 metrik, status audit perangkat, daftar aplikasi berisiko tinggi, tombol **Bagikan Laporan Audit** (`Intent.ACTION_SEND` via `Intent.createChooser`), dan tombol **Kembali**.
+4. **`SettingsActivity` (Pengaturan):**
+   - Form penyimpanan VirusTotal API Key (`SharedPreferences`), **Manajemen Whitelist** (daftar + hapus per aplikasi), panduan mendapatkan API Key gratis, dan disclaimer keamanan.
 
 ---
 
-## 6. Mesin Pemindai & Algoritma Penilaian Risiko
+## 6. Mesin Pemindai & Kebijakan Penilaian Risiko (v1.2.0)
 
-Seluruh logika inti berada di `com.security.aegisscan.data.scanner.AppScannerEngine`.
+### A. Filter Paket & Klasifikasi Sumber Instalasi (`AppScannerEngine`)
+- Mengecualikan paket sistem (`FLAG_SYSTEM` dan `FLAG_UPDATED_SYSTEM_APP`) serta `com.security.aegisscan`.
+- **Klasifikasi `InstallSourceType`:**
+  - **`PLAY_STORE`:** `com.android.vending`.
+  - **`TRUSTED_STORE`:** Samsung Galaxy Store (`com.sec.android.app.samsungapps`), Xiaomi GetApps (`com.xiaomi.mipicks`, `com.xiaomi.discover`), Huawei AppGallery (`com.huawei.appmarket`), OPPO/OnePlus (`com.heytap.market`, `com.oppo.market`), vivo (`com.bbk.appstore`, `com.vivo.appstore`), Amazon (`com.amazon.venezia`), F-Droid (`org.fdroid.fdroid`, `org.fdroid.fdroid.privileged`).
+  - **`OEM_VERIFIED`:** Installer resmi bawaan (Samsung Preload, Smart Switch, Cloud, OMC, Software Update, Google Restore `com.google.android.apps.restore`, Android Provisioning `com.android.managedprovisioning`) **ATAU** kecocokan sertifikat digital (`PackageManager.checkSignatures(...) == SIGNATURE_MATCH`) dengan `"android"` atau paket toko/launcher sistem ber-`FLAG_SYSTEM`.
+  - **`SIDELOADED`:** Di luar kategori di atas.
+- **Hidden Apps:** `isHiddenApp = true` untuk aplikasi non-OEM dengan `getLaunchIntentForPackage(packageName) == null`.
 
-### A. Proses Pemindaian Paket (`scanInstalledUserApps`)
-1. Mengambil seluruh paket terpasang dengan flag `PackageManager.GET_PERMISSIONS` (menggunakan `PackageManager.PackageInfoFlags.of(...)` pada Android 13 / API 33+ dan API lama pada Android < 13).
-2. **Filter Aplikasi Pengguna:** Hanya menyertakan paket yang memenuhi:
-   - `(applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0` (non-sistem).
-   - `!packageName.equals("com.security.aegisscan")` (mengecualikan AegisScan sendiri).
-3. **Deteksi Sumber Instalasi (`resolveInstallerPackage` & `resolveInstallerName`):**
-   - Pada Android 11+ (API 30+): menggunakan `getInstallSourceInfo(packageName)` dengan prioritas `getInstallingPackageName()`, *fallback* ke `getInitiatingPackageName()`.
-   - Pada Android < 11: menggunakan `getInstallerPackageName(packageName)`.
-   - Status **`isSideloaded`** bernilai `true` apabila `installerPackage` **bukan** `"com.android.vending"`.
-   - Pemetaan nama sumber instalasi yang ramah pengguna:
-     - `com.android.vending` → `"Google Play Store"`
-     - `com.android.packageinstaller` / `com.google.android.packageinstaller` / `com.samsung.android.packageinstaller` → `"Package Installer (APK manual)"`
-     - `null` atau kosong → `"Tidak diketahui (instalasi manual / ADB)"`
-     - Paket lainnya → memuat label aplikasi installer via `PackageManager` (mis. toko pihak ketiga / browser / file manager).
-4. **Deteksi Izin Sensitif (`detectDangerousPermissions`):**
-   - Memeriksa `pkg.requestedPermissions` terhadap `PermissionCatalog.isMonitored(perm)`.
-   - **Deteksi Berbasis Komponen:** Karena `BIND_ACCESSIBILITY_SERVICE` dan `BIND_DEVICE_ADMIN` dideklarasikan pada atribut `android:permission` di tag `<service>` atau `<receiver>` (bukan selalu di `<uses-permission>`), mesin melakukan query tambahan dengan flag `GET_SERVICES | GET_RECEIVERS` untuk memeriksa `service.permission` dan `receiver.permission`.
-   - Hasil deduplikasi dengan `LinkedHashSet` lalu diurutkan berdasarkan prioritas urutan di `PermissionCatalog` (izin kritis di atas).
-5. **Pengurutan Daftar Hasil:**
-   - Diurutkan pertama berdasarkan `RiskLevel.ordinal()` (`HIGH` → `MEDIUM` → `LOW`).
-   - Dalam tingkat risiko yang sama, diurutkan secara alfabetis (`appName`, *case-insensitive*).
+### B. Matriks Evaluasi Risiko (`RiskScoringPolicy` — Pure Java)
 
-### B. Matriks Algoritma Evaluasi Risiko (`evaluateRisk`)
-
-Evaluasi membagi izin terdeteksi menjadi dua kelompok: **Izin Kritis** (`critical`) dan **Izin Sensitif Biasa** (`regular`). Evaluasi dilakukan berurutan (*if–else if*):
-
-| Prioritas | Sumber Instalasi | Kondisi Izin | Tingkat Risiko | Penjelasan / Pola yang Dideteksi |
-| :---: | --- | --- | :---: | --- |
-| 1 | **Sideloaded** | `critical.size() >= 1` | **HIGH (Tinggi)** | Pola umum malware: sumber tidak resmi (tanpa pemeriksaan Play Protect) + izin kritis. |
-| 2 | **Google Play Store** | `critical.size() >= 3` | **HIGH (Tinggi)** | Jumlah izin kritis yang tidak wajar meskipun berasal dari Play Store. |
-| 3 | **Sideloaded** | `critical.size() == 0` | **MEDIUM (Sedang)** | Sumber instalasi tidak resmi sehingga keaslian tidak dapat dipastikan (meski tanpa izin kritis). |
-| 4 | **Google Play Store** | `1 <= critical.size() <= 2` | **MEDIUM (Sedang)** | Aplikasi resmi namun meminta 1–2 izin kritis; perlu verifikasi kesesuaian fungsi. |
-| 5 | **Google Play Store** | `critical.size() == 0` dan `regular.size() >= 3` | **MEDIUM (Sedang)** | Meminta banyak izin sensitif biasa sekaligus (≥ 3). |
-| 6 | **Google Play Store** | `critical.size() == 0` dan `regular.size() <= 2` | **LOW (Aman)** | Sumber resmi dengan permintaan izin dalam batas wajar. |
-
-### C. Kalkulasi Hash SHA-256 Streaming (`calculateSha256`)
-- Membaca file APK dari `applicationInfo.sourceDir` menggunakan `FileInputStream` dengan buffer tetap **8 KB (`new byte[8192]`)** sehingga hemat RAM meskipun ukuran APK ratusan MB.
-- Menggunakan `MessageDigest.getInstance("SHA-256")` dan menghasilkan string heksadesimal huruf kecil 64 karakter (`%02x`).
-- Hasil disimpan kembali ke `ScanCacheRepository.updateSha256(...)` agar tidak perlu dihitung ulang dalam sesi yang sama.
+| Sumber Instalasi | Kondisi | Tingkat Risiko |
+| --- | --- | :---: |
+| **`OEM_VERIFIED`** | Semua kondisi | **LOW (Aman)** |
+| **`SIDELOADED`** | Aksesibilitas/Admin aktif **ATAU** ≥ 1 izin kritis (manifest/aktif) **ATAU** *hidden app* disertai izin sensitif | **HIGH (Tinggi)** |
+| **`SIDELOADED`** | Sideloaded tanpa izin kritis | **MEDIUM (Sedang)** |
+| **`PLAY_STORE` / `TRUSTED_STORE`** | (Aksesibilitas/Admin aktif **DAN** `READ_SMS`/`RECEIVE_SMS` aktif) **ATAU** ≥ 3 izin kritis aktif bersamaan | **HIGH (Tinggi)** |
+| **`PLAY_STORE` / `TRUSTED_STORE`** | Aksesibilitas/Admin aktif **ATAU** 1–2 izin kritis aktif **ATAU** ≥ 4 izin sensitif biasa aktif **ATAU** ≥ 3 izin kritis tercantum di manifest | **MEDIUM (Sedang)** |
+| **`PLAY_STORE` / `TRUSTED_STORE`** | Di luar kondisi di atas | **LOW (Aman)** |
 
 ---
 
-## 7. Katalog 12 Izin Sensitif Android
+## 7. Katalog 12 Izin Sensitif Android (Aktif vs Belum Aktif)
 
-Didefinisikan dalam `com.security.aegisscan.data.scanner.PermissionCatalog`:
+`AppScannerEngine` membedakan izin yang benar-benar **aktif** (`REQUESTED_PERMISSION_GRANTED` / `checkPermission`, serta cek *live* ke `AccessibilityManager` & `DevicePolicyManager`) dari izin yang sekadar tercantum di manifest (**belum aktif**):
 
-### Izin Kritis (6 Izin)
+- **6 Izin Kritis:** `READ_SMS`, `RECEIVE_SMS`, `BIND_ACCESSIBILITY_SERVICE`, `SYSTEM_ALERT_WINDOW`, `REQUEST_INSTALL_PACKAGES`, `BIND_DEVICE_ADMIN`.
+- **6 Izin Sensitif Biasa:** `SEND_SMS`, `READ_CALL_LOG`, `READ_CONTACTS`, `RECORD_AUDIO`, `CAMERA`, `ACCESS_FINE_LOCATION`.
 
-| No | Konstanta Android | Label UI | Cara Deteksi | Deskripsi Bahaya |
-| :---: | --- | --- | --- | --- |
-| 1 | `android.permission.READ_SMS` | Membaca SMS | `requestedPermissions` | Membaca seluruh isi SMS, termasuk kode OTP dan pesan bank. Sering disalahgunakan mencuri OTP. |
-| 2 | `android.permission.RECEIVE_SMS` | Menerima SMS | `requestedPermissions` | Mencegat SMS masuk sebelum dilihat pengguna, termasuk kode verifikasi (OTP). |
-| 3 | `android.permission.BIND_ACCESSIBILITY_SERVICE` | Layanan Aksesibilitas | `requestedPermissions` + `<service>` | Membaca isi layar, mencatat ketikan (*keylogging*), dan mengontrol aplikasi lain. Izin favorit malware perbankan. |
-| 4 | `android.permission.SYSTEM_ALERT_WINDOW` | Tampil di Atas Aplikasi Lain | `requestedPermissions` | Menampilkan jendela di atas aplikasi lain untuk membuat halaman login palsu (*overlay attack*). |
-| 5 | `android.permission.REQUEST_INSTALL_PACKAGES` | Memasang Aplikasi Lain | `requestedPermissions` | Meminta pemasangan APK lain (berpotensi *dropper* malware tambahan). |
-| 6 | `android.permission.BIND_DEVICE_ADMIN` | Administrator Perangkat | `requestedPermissions` + `<receiver>` | Mengunci layar, menghapus data, dan menyulitkan proses *uninstall*. Sering dipakai *ransomware*. |
+---
 
-### Izin Sensitif Biasa (6 Izin)
+## 8. Audit Keamanan Perangkat (6 Indikator Sistem)
 
-| No | Konstanta Android | Label UI | Deskripsi Bahaya |
+Dievaluasi oleh `DeviceSecurityAuditor` + `DeviceSecurityEvaluator` (pure Java):
+
+| No | Indikator | Sumber OS | Kriteria Status |
 | :---: | --- | --- | --- |
-| 7 | `android.permission.SEND_SMS` | Mengirim SMS | Mengirim SMS tanpa sepengetahuan pengguna (misalnya ke nomor premium yang menguras pulsa). |
-| 8 | `android.permission.READ_CALL_LOG` | Membaca Riwayat Panggilan | Melihat daftar siapa saja yang ditelepon atau menelepon pengguna. |
-| 9 | `android.permission.READ_CONTACTS` | Membaca Kontak | Membaca seluruh daftar kontak (berpotensi untuk spam atau penipuan). |
-| 10 | `android.permission.RECORD_AUDIO` | Merekam Suara (Mikrofon) | Merekam suara sekitar termasuk percakapan pribadi. |
-| 11 | `android.permission.CAMERA` | Mengakses Kamera | Mengambil foto atau video menggunakan kamera perangkat. |
-| 12 | `android.permission.ACCESS_FINE_LOCATION` | Lokasi Akurat (GPS) | Melacak posisi pengguna secara akurat dan terus-menerus. |
+| 1 | **Kunci Layar** | `KeyguardManager.isDeviceSecure()` | Aktif = `SAFE`, Tidak ada = `DANGER` |
+| 2 | **USB Debugging (ADB)** | `Settings.Global.ADB_ENABLED` | Nonaktif = `SAFE`, Aktif = `WARNING` |
+| 3 | **Opsi Pengembang** | `Settings.Global.DEVELOPMENT_SETTINGS_ENABLED` | Nonaktif = `SAFE`, Aktif = `WARNING` |
+| 4 | **Enkripsi Penyimpanan** | `DevicePolicyManager.getStorageEncryptionStatus()` | Aktif = `SAFE`, Lainnya = `WARNING` |
+| 5 | **Usia Patch Keamanan Android** | `Build.VERSION.SECURITY_PATCH` (`YYYY-MM-DD`) | ≤ 120 hari = `SAFE`, 121–365 hari / tidak terbaca = `WARNING`, > 365 hari = `DANGER` |
+| 6 | **Aksesibilitas & Admin Non-OEM** | Hasil scan *live* Aksesibilitas & Device Admin | Tidak ada = `SAFE`, Ada toko resmi = `WARNING`, Ada sideloaded = `DANGER` |
 
 ---
 
-## 8. Integrasi VirusTotal API v3
+## 9. Manajemen Whitelist & Inventaris Hash Backend Tersembunyi
 
-### Konfigurasi HTTP Client (`RetrofitClient` & `VirusTotalApi`)
-- **Base URL:** `https://www.virustotal.com/`
-- **Endpoint:** `GET /api/v3/files/{hash}`
-- **Header Autentikasi:** `x-apikey: <API_KEY>`
-- **Timeout:** `connectTimeout = 20 detik`, `readTimeout = 30 detik`.
-- **Keamanan Logging:** `HttpLoggingInterceptor` di-set ke level `BASIC` dengan `logging.redactHeader("x-apikey")` sehingga API key tidak tercetak di Logcat.
-
-### Parsing Respons (`VirusTotalResponse`)
-Mengambil objek `data.attributes.last_analysis_stats`:
-- `malicious` (jumlah vendor mendeteksi berbahaya)
-- `suspicious` (jumlah vendor menandai mencurigakan)
-- `undetected` (tidak terdeteksi)
-- `harmless` (aman)
-- `getTotalVendors()` = `malicious + suspicious + undetected + harmless`
-
-### Penanganan Status & Error (`ScannerViewModel.checkVirusTotal` & `AppDetailActivity`)
-
-| Kondisi / Kode HTTP | State `VirusTotalState` | Tampilan UI di `AppDetailActivity` |
-| --- | --- | --- |
-| `200 OK` (`malicious > 0`) | `RESULT` | Kartu Merah — *"PERINGATAN: X/Y Vendor mendeteksi BERBAHAYA"* + saran segera *uninstall* + tombol buka web VT. |
-| `200 OK` (`suspicious > 0`) | `RESULT` | Kartu Kuning/Oranye — *"X/Y Vendor menandai MENCURIGAKAN"* + tombol buka web VT. |
-| `200 OK` (`malicious == 0 && suspicious == 0`) | `RESULT` | Kartu Hijau — *"0/Y Vendor mendeteksi berbahaya"* + tombol buka web VT. |
-| `404 Not Found` | `NOT_FOUND` | Kartu Kuning/Oranye — *"Belum Terdaftar di VirusTotal"* (hash belum pernah dianalisis). |
-| `401 Unauthorized` | `ERROR` | Kartu Merah — *"API Key tidak valid. Periksa kembali di Pengaturan."* |
-| `403 Forbidden` | `ERROR` | Kartu Merah — *"Akses ditolak oleh VirusTotal (HTTP 403)."* |
-| `429 Too Many Requests` | `ERROR` | Kartu Merah — *"Kuota gratis VirusTotal habis (maks. 4 permintaan/menit & 500/hari). Coba lagi nanti."* |
-| `IOException` (Network) | `ERROR` | Kartu Merah — *"Tidak dapat terhubung ke VirusTotal. Periksa koneksi internet Anda."* |
-| Error lainnya | `ERROR` | Kartu Merah — Pesan kode HTTP atau pesan *exception*. |
+- **Whitelist Manual (`SettingsManager`):** Disimpan sebagai `Set<String>` di `SharedPreferences` (`aegisscan_settings`). Aplikasi Whitelist dikecualikan dari hitungan peringatan Risiko Tinggi/Sedang di Summary Card Dashboard dan menampilkan badge **Whitelist**, namun alasan risiko asli tetap ditampilkan di `AppDetailActivity` sebagai edukasi.
+- **Inventaris Hash Backend Lokal Tersembunyi (`AppHashInventoryRepository`):**
+  - Berjalan otomatis di background thread (`ExecutorService`) saat aplikasi dibuka dan setiap selesai pemindaian, tanpa elemen UI apa pun.
+  - Mengindeks **seluruh aplikasi (user + sistem)** untuk menghitung `apk_sha256` secara *streaming* (`new byte[8192]`) dan `signing_cert_sha256`.
+  - Disimpan dalam format JSON (Gson) ke `filesDir/backend/app_hash_inventory.json` dengan **caching inkremental** (`version_code`, `last_update_time_ms`, `apk_path`, `apk_size_bytes`) dan **atomic write** (`.tmp` → `renameTo` dalam blok `synchronized`).
+  - Mendukung *cache sharing*: `ScannerViewModel.loadSha256(...)` langsung memakai `apk_sha256` yang sudah terindeks tanpa menghitung ulang.
 
 ---
 
-## 9. Konfigurasi Manifest, Keamanan & Privasi
+## 10. Integrasi VirusTotal API v3 & Debugging Logcat
 
-### Izin Android (`AndroidManifest.xml`)
-- `android.permission.QUERY_ALL_PACKAGES`: Dibutuhkan pada Android 11+ agar aplikasi dapat melihat dan mengaudit seluruh paket pengguna yang terpasang.
-- `android.permission.INTERNET`: Hanya digunakan saat pengguna menekan **Cek Hash di VirusTotal**.
-- `<queries>`:
-  - `android.intent.action.MAIN` (visibilitas aplikasi launcher).
-  - `android.intent.action.VIEW` dengan `scheme="https"` (membuka halaman pendaftaran & laporan web VirusTotal di browser).
-
-### Eksposur Komponen
-- `MainActivity`: `android:exported="true"` (entry point `LAUNCHER`).
-- `AppDetailActivity`: `android:exported="false"`, `parentActivityName=".ui.activities.MainActivity"`.
-- `SettingsActivity`: `android:exported="false"`, `parentActivityName=".ui.activities.MainActivity"`.
-
-### ProGuard / R8 (`app/proguard-rules.pro`)
-- Mempertahankan kelas model `com.security.aegisscan.data.model.**` serta atribut `Signature`, `*Annotation*`, `InnerClasses`, dan `EnclosingMethod` agar serialisasi/deserialisasi Gson tetap bekerja saat *release minification* aktif.
-- Mempertahankan interface `retrofit2.Call` dan `retrofit2.Response`.
-
-### Privasi & Penyimpanan Lokal
-- `android:allowBackup="false"` mencegah data aplikasi (termasuk API key di `SharedPreferences`) ikut dicadangkan ke Google Drive atau ADB backup.
-- `SettingsManager` menyimpan API Key pada file `SharedPreferences` bernama `aegisscan_settings` (`Context.MODE_PRIVATE`).
+- **VirusTotal API v3:** `GET https://www.virustotal.com/api/v3/files/{hash}` dengan header `x-apikey`, timeout 20s connect / 30s read, redaksi header `x-apikey` pada `HttpLoggingInterceptor` (`Level.BASIC`), serta penanganan status HTTP `200`, `404`, `401`, `403`, `429`, dan `IOException`.
+- **Structured Logcat:**
+  - `AegisScan.Scanner` (`AppScannerEngine`): total paket, jumlah aplikasi pengguna, durasi pemindaian (ms), dan ringkasan risiko.
+  - `AegisScan.Audit` (`DeviceSecurityAuditor`): ringkasan 6 indikator audit perangkat.
+  - `AegisScan.Intent` (`MainActivity`, `AppDetailActivity`, `SecurityReportActivity`): peluncuran Explicit & Implicit Intent.
+  - API Key VirusTotal **tidak pernah dicetak** ke Logcat.
 
 ---
 
-## 10. Desain UI/UX & Sistem Tema (Light / Dark Mode)
+## 11. Desain UI/UX & Sistem Tema (Light / Dark Mode)
 
-Menggunakan `Theme.Material3.DayNight.NoActionBar` (`Theme.AegisScan`) yang otomatis menyesuaikan tema sistem (Light / Dark) dengan palet bernuansa **Cyber Security (Slate + Emerald)**.
-
-| Token Warna | Light Mode (`values/colors.xml`) | Dark Mode (`values-night/colors.xml`) | Penggunaan |
-| --- | --- | --- | --- |
-| `color_bg` | `#F1F5F9` | `#0F172A` | Latar belakang utama & status bar |
-| `color_surface` | `#FFFFFF` | `#1E293B` | Permukaan kartu (`MaterialCardView`) |
-| `color_surface_variant` | `#E2E8F0` | `#273449` | Permukaan varian |
-| `color_text_primary` | `#0F172A` | `#E2E8F0` | Teks judul & konten utama |
-| `color_text_secondary` | `#475569` | `#94A3B8` | Teks label & subjudul |
-| `color_primary` | `#059669` | `#10B981` | Warna aksen utama (Emerald) & tombol |
-| `color_secondary` | `#0284C7` | `#38BDF8` | Aksen sekunder (Sky Blue) |
-| `color_risk_high` / `bg` | `#DC2626` / `#FEE2E2` | `#F87171` / `#5F1A1A` | Badge, peringatan, dan kartu Risiko Tinggi |
-| `color_risk_medium` / `bg` | `#B45309` / `#FEF3C7` | `#F59E0B` / `#5B3A06` | Badge Sideloaded, Risiko Sedang, Disclaimer |
-| `color_risk_low` / `bg` | `#059669` / `#D1FAE5` | `#10B981` / `#064E3B` | Badge Play Store & Risiko Aman |
-| **Summary Card Gradient** | `#0F172A` → `#1E293B` → `#064E3B` | *(Tetap gelap untuk kontras tinggi)* | Kartu Ringkasan Keamanan di Dashboard |
+Menggunakan `Theme.Material3.DayNight.NoActionBar` (`Theme.AegisScan`) dengan palet **Cyber Security (Slate + Emerald)** yang mendukung Light Mode (`values/colors.xml`) dan Dark Mode (`values-night/colors.xml`), termasuk token semantik tambahan `color_badge_info` (OEM Verified / Toko Resmi / Whitelist) dan `color_badge_neutral` (izin Belum Aktif).
 
 ---
 
-## 11. Pengujian (Unit Testing & UI Testing)
+## 12. Pengujian (Unit Testing JUnit 4 & UI Testing Espresso)
 
-### A. Unit Testing (JUnit 4)
-Unit test lokal berada di `app/src/test/java/com/security/aegisscan/AppScannerEngineTest.java` menggunakan **JUnit 4**, memverifikasi seluruh cabang logika `AppScannerEngine.evaluateRisk(...)`:
+### A. Unit Testing JVM (JUnit 4 — 27 Test Cases)
+| Kelas Test | Jumlah Test | Cakupan |
+| --- | :---: | --- |
+| `RiskScoringUnitTest` | 12 | Seluruh skenario `RiskScoringPolicy` (OEM verified, sideloaded kritis/aksesibilitas/admin/hidden/non-kritis, toko resmi A11y+SMS, ≥ 3 izin kritis aktif, 1–2 izin kritis aktif, ≥ 4 izin biasa aktif, ≥ 3 izin kritis manifest, izin wajar). |
+| `DeviceSecurityAuditUnitTest` | 9 | `DeviceSecurityEvaluator` (usia patch ≤ 120, 121–365, > 365 hari, format invalid; kunci layar; USB debugging; aksesibilitas/admin non-OEM), kelengkapan 12 izin `PermissionCatalog`, dan format teks laporan bagikan. |
+| `AppScannerEngineTest` | 6 | Klasifikasi sumber instalasi (`PLAY_STORE`, `TRUSTED_STORE`, `OEM_VERIFIED`, `SIDELOADED`) dan delegasi evaluasi risiko. |
 
-| No | Nama Test | Input | Ekspektasi |
-| :---: | --- | --- | --- |
-| 1 | `sideloadedWithOneCriticalPermission_isHighRisk` | Sideloaded + 1 izin kritis (`READ_SMS`) | `RiskLevel.HIGH`, `reasons` tidak kosong |
-| 2 | `playStoreWithThreeCriticalPermissions_isHighRisk` | Play Store + 3 izin kritis (`READ_SMS`, `BIND_ACCESSIBILITY_SERVICE`, `SYSTEM_ALERT_WINDOW`) | `RiskLevel.HIGH` |
-| 3 | `sideloadedWithoutCriticalPermission_isMediumRisk` | Sideloaded + 1 izin biasa (`CAMERA`) | `RiskLevel.MEDIUM` |
-| 4 | `playStoreWithThreeRegularPermissions_isMediumRisk` | Play Store + 3 izin biasa (`CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`) | `RiskLevel.MEDIUM` |
-| 5 | `playStoreWithNormalPermissions_isLowRisk` | Play Store + 1 izin biasa (`CAMERA`) | `RiskLevel.LOW` |
-
-### B. UI Testing (Espresso Instrumented Tests)
-Suite UI testing berada di `app/src/androidTest/java/com/security/aegisscan/` menggunakan **AndroidJUnit4** dan **Espresso (`3.6.1`)** dengan skenario deterministik (tanpa ketergantungan jaringan / VirusTotal):
-
-| No | Kelas Test | Nama Skenario | Cakupan Pengujian |
-| :---: | --- | --- | --- |
-| 1 | `MainActivityUiTest` | `dashboard_displaysSummaryCardAndCoreControls` | Memverifikasi kartu statistik (`tvStatTotal`, `tvStatHigh`, `tvStatMedium`, `tvStatSideloaded`), tombol `btnStartScan`, kolom `etSearch`, dan `chipGroupFilter` tampil di layar. |
-| 2 | `MainActivityUiTest` | `dashboard_filterChips_canBeSelected` | Memverifikasi klik berurutan pada chip **Tinggi**, **Sedang**, **Sideloaded**, lalu kembali ke **Semua** serta perubahan status `isChecked()` seleksi tunggal. |
-| 3 | `MainActivityUiTest` | `dashboard_searchInput_acceptsAndDisplaysText` | Memverifikasi input teks (`"chrome"`) pada `etSearch` + `closeSoftKeyboard()` ditampilkan sesuai ketikan. |
-| 4 | `MainActivityUiTest` | `dashboard_menuSettings_opensSettingsActivity` | Memverifikasi klik ikon menu pengaturan (`action_settings`) di toolbar membuka `SettingsActivity` dengan kolom API Key dan tombol Simpan tampil. |
-| 5 | `SettingsAndDetailUiTest` | `settings_saveAndClearApiKey_updatesPreferences` | Memverifikasi penyimpanan dummy API key dan pengosongannya melalui `SettingsActivity` langsung memperbarui `SettingsManager`, dengan pembersihan di `@After`. |
-| 6 | `SettingsAndDetailUiTest` | `appDetail_withCachedApp_displaysRiskAndPermissions` | Memasukkan `ScannedApp` dummy (sideloaded + `READ_SMS` + `RiskLevel.HIGH`) ke `ScanCacheRepository`, meluncurkan `AppDetailActivity` via Explicit `Intent`, dan memverifikasi nama aplikasi, package name, badge risiko/installer, alasan risiko, daftar izin sensitif, hash SHA-256, serta tombol aksi cepat (menggunakan helper `EspressoTestActions.nestedScrollTo()` untuk `NestedScrollView`). |
-
-Perintah menjalankan UI test pada perangkat atau emulator Android yang terhubung:
-
-```powershell
-# Membangun APK instrumented test (tanpa perangkat)
-.\gradlew.bat assembleDebugAndroidTest
-
-# Menjalankan seluruh UI test Espresso pada emulator/perangkat terhubung
-.\gradlew.bat connectedDebugAndroidTest
-```
+### B. UI Testing Espresso (AndroidJUnit4 — XML Views)
+| Kelas Test | Jumlah Test | Cakupan |
+| --- | :---: | --- |
+| `AegisScanUiTest` | 5 | Komponen inti Dashboard + Kartu Audit Perangkat + tombol Laporan Audit; seleksi seluruh 5 Filter Chips (**Semua**, **Tinggi**, **Sedang**, **Aman**, **Sideloaded**); input teks pencarian (`etSearch`); navigasi ke `SettingsActivity` (form API Key + kartu Whitelist); peluncuran `SecurityReportActivity` via Explicit Intent dengan 8 extra dummy & tombol Bagikan Laporan. |
+| `MainActivityUiTest` | 4 | Dashboard Summary Card, filter chips, input pencarian, dan menu toolbar Pengaturan. |
+| `SettingsAndDetailUiTest` | 2 | Simpan/hapus API Key di `SettingsActivity` serta tampilan detail risiko, izin, SHA-256, dan aksi cepat di `AppDetailActivity`. |
 
 ---
 
-## 12. Panduan Build & Instalasi
+## 13. Panduan Build & Instalasi
 
 ### Prasyarat
 - **JDK 17**
-- **Android SDK** dengan platform **API 35** (dikonfigurasi pada `local.properties`)
-- Perangkat Android atau Emulator dengan **Android 7.0 (API 24) atau lebih baru**
+- **Android SDK** platform **API 35** (`local.properties`)
+- Perangkat Android / Emulator **API 24+**
 
 ### Perintah Gradle (Windows PowerShell / CMD)
 
 ```powershell
-# Menjalankan unit test
+# Menjalankan seluruh unit test JUnit 4
 .\gradlew.bat testDebugUnitTest
 
-# Membangun APK UI test (Espresso)
-.\gradlew.bat assembleDebugAndroidTest
-
-# Menjalankan UI test Espresso pada emulator/perangkat terhubung
-.\gradlew.bat connectedDebugAndroidTest
-
-# Membangun APK Debug
+# Membangun APK Debug v1.2.0
 .\gradlew.bat assembleDebug
 
-# Membangun APK Release (ter-minify dengan R8/ProGuard)
-.\gradlew.bat assembleRelease
+# Membangun APK Espresso UI Test
+.\gradlew.bat assembleDebugAndroidTest
 
-# Memasang langsung ke perangkat/emulator terhubung
-.\gradlew.bat installDebug
+# Menjalankan UI test Espresso pada perangkat/emulator terhubung
+.\gradlew.bat connectedDebugAndroidTest
+
+# Membangun APK Release (ter-minify R8/ProGuard)
+.\gradlew.bat assembleRelease
 ```
 
-> Build APK debug siap uji juga tersedia pada `dist/app-debug.apk`.
-
----
-
-## 13. Batasan Saat Ini & Potensi Pengembangan
-
-Beberapa catatan teknis dari implementasi versi `1.0.0` saat ini untuk referensi pengembangan lanjutan:
-
-1. **Penyimpanan API Key:** `SettingsManager` saat ini menggunakan `SharedPreferences` standar (`MODE_PRIVATE`). Untuk keamanan ekstra pada perangkat yang di-*root*, dapat ditingkatkan menggunakan Android Keystore / `EncryptedSharedPreferences`.
-2. **Cache In-Memory:** `ScanCacheRepository` bersifat sementara di memori (hilang saat aplikasi dihentikan penuh oleh OS). Menambahkan persistensi lokal (mis. Room Database) memungkinkan riwayat pemindaian dan perbandingan perubahan izin antar waktu.
-3. **Efisiensi RecyclerView:** `AppListAdapter.submitList(...)` masih menggunakan `notifyDataSetChanged()`. Menggantinya dengan `ListAdapter` + `DiffUtil` akan membuat animasi filter dan pencarian lebih halus.
-4. **Dukungan Split APK & Informasi Tambahan:** Kalkulasi SHA-256 saat ini hanya menghitung `applicationInfo.sourceDir` (base APK), belum mencakup `splitSourceDirs`, informasi tanda tangan sertifikat (*APK Signing Certificate SHA-256*), atau status izin yang benar-benar diberikan (*runtime granted* vs *requested*).
-5. **Ekspor Laporan:** Belum tersedia fitur ekspor hasil audit (JSON/CSV/PDF) untuk kebutuhan pelaporan keamanan.
-6. **Penanganan Perubahan Aplikasi:** Setelah pengguna menghapus (*uninstall*) aplikasi dari halaman Pengaturan Android, pengguna perlu menekan **Pindai Ulang** di Dashboard untuk menyegarkan daftar.
+> Build APK debug v1.2.0 terbaru tersedia di `dist/app-debug.apk`.

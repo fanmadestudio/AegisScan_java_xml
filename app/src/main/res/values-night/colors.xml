@@ -15,11 +15,15 @@
     <color name="color_on_primary_container">#FFA7F3D0</color>
     <color name="color_secondary">#FF38BDF8</color>
 
-    <!-- Risk Semantic Colors (Dark Mode) -->
+    <!-- Risk & Status Semantic Colors (Dark Mode) -->
     <color name="color_risk_high">#FFF87171</color>
     <color name="color_risk_high_bg">#FF5F1A1A</color>
     <color name="color_risk_medium">#FFF59E0B</color>
     <color name="color_risk_medium_bg">#FF5B3A06</color>
     <color name="color_risk_low">#FF10B981</color>
     <color name="color_risk_low_bg">#FF064E3B</color>
+    <color name="color_badge_info">#FF38BDF8</color>
+    <color name="color_badge_info_bg">#FF0C4A6E</color>
+    <color name="color_badge_neutral">#FFCBD5E1</color>
+    <color name="color_badge_neutral_bg">#FF334155</color>
 </resources>

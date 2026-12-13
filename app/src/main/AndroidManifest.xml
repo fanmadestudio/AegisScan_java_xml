@@ -47,6 +47,12 @@
             android:parentActivityName=".ui.activities.MainActivity"
             android:theme="@style/Theme.AegisScan" />
 
+        <activity
+            android:name=".ui.activities.SecurityReportActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.activities.MainActivity"
+            android:theme="@style/Theme.AegisScan" />
+
     </application>
 
 </manifest>

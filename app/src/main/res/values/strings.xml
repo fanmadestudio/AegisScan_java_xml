@@ -3,19 +3,32 @@
     <string name="app_name">AegisScan</string>
     <string name="title_detail">Detail Aplikasi</string>
     <string name="title_settings">Pengaturan</string>
+    <string name="title_security_report">Laporan Audit Keamanan</string>
 
     <string name="summary_title">Ringkasan Keamanan</string>
     <string name="stat_total_apps">Total Aplikasi</string>
     <string name="stat_high_risk">Risiko Tinggi</string>
     <string name="stat_medium_risk">Risiko Sedang</string>
+    <string name="stat_low_risk">Risiko Aman</string>
     <string name="stat_sideloaded">Sideloaded</string>
+    <string name="stat_hidden_apps">Tersembunyi</string>
+
+    <string name="device_audit_title">Audit Keamanan Perangkat</string>
+    <string name="device_audit_loading">Memeriksa 6 indikator keamanan perangkat…</string>
+    <string name="btn_shortcut_lock">Kunci Layar</string>
+    <string name="btn_shortcut_dev">Opsi Pengembang</string>
+    <string name="btn_shortcut_accessibility">Aksesibilitas</string>
 
     <string name="btn_start_scan">Mulai Pemindaian</string>
     <string name="btn_rescan">Pindai Ulang</string>
+    <string name="btn_security_report">Laporan Audit</string>
+    <string name="btn_share_report">Bagikan Laporan Audit</string>
+    <string name="btn_back">Kembali</string>
     <string name="hint_search_apps">Cari aplikasi…</string>
     <string name="filter_all">Semua</string>
     <string name="filter_high">Tinggi</string>
     <string name="filter_medium">Sedang</string>
+    <string name="filter_low">Aman</string>
     <string name="filter_sideloaded">Sideloaded</string>
 
     <string name="empty_idle">Belum ada hasil. Tekan \"Mulai Pemindaian\" untuk menganalisis aplikasi yang terpasang.</string>
@@ -29,18 +42,32 @@
     <string name="label_sha256">SHA-256 file APK</string>
     <string name="btn_check_vt">Cek Hash di VirusTotal</string>
     <string name="btn_open_vt_report">Lihat laporan lengkap di VirusTotal</string>
+    <string name="btn_add_whitelist">Tandai Terpercaya (Whitelist)</string>
+    <string name="btn_remove_whitelist">Hapus dari Whitelist</string>
+    <string name="btn_open_accessibility">Buka Pengaturan Aksesibilitas</string>
     <string name="btn_open_app_settings">Buka Pengaturan Aplikasi / Uninstall</string>
-    <string name="desc_quick_actions">Buka halaman info aplikasi Android untuk menghentikan, mencabut izin, atau menghapus (uninstall) aplikasi.</string>
+    <string name="desc_quick_actions">Kelola status kepercayaan (Whitelist), tinjau Aksesibilitas, atau buka halaman info aplikasi Android untuk menghentikan, mencabut izin, atau menghapus (uninstall) aplikasi.</string>
     <string name="msg_hash_copied">Hash SHA-256 disalin ke clipboard</string>
     <string name="msg_calculating_hash">Menghitung hash SHA-256…</string>
+    <string name="msg_whitelist_added">Aplikasi ditambahkan ke daftar Whitelist</string>
+    <string name="msg_whitelist_removed">Aplikasi dihapus dari daftar Whitelist</string>
 
     <string name="vt_api_key_title">API Key VirusTotal</string>
     <string name="vt_api_key_desc">Opsional. Tanpa API Key, pemindaian lokal tetap berjalan penuh secara offline. Kunci disimpan hanya di perangkat ini.</string>
     <string name="vt_api_key_hint">Masukkan API Key VirusTotal</string>
     <string name="btn_save">Simpan</string>
+    <string name="whitelist_section_title">Manajemen Whitelist</string>
+    <string name="whitelist_section_desc">Aplikasi yang ditandai Whitelist dikecualikan dari hitungan peringatan Risiko Tinggi/Sedang di Dashboard.</string>
+    <string name="whitelist_empty">Belum ada aplikasi di daftar Whitelist.</string>
+    <string name="btn_remove">Hapus</string>
     <string name="vt_guide_title">Cara Mendapatkan API Key Gratis</string>
     <string name="vt_guide_steps">1. Buka virustotal.com lalu daftar akun gratis (atau masuk jika sudah punya).\n2. Klik foto profil di pojok kanan atas, lalu pilih \"API Key\".\n3. Salin API Key yang tampil (64 karakter).\n4. Tempel pada kolom di atas lalu tekan \"Simpan\".\n\nKuota gratis: maks. 4 permintaan/menit dan 500 permintaan/hari.</string>
     <string name="btn_open_virustotal">Buka virustotal.com</string>
     <string name="disclaimer_title">Disclaimer Keamanan</string>
-    <string name="disclaimer_body">AegisScan adalah alat edukasi dan audit privasi sederhana, bukan pengganti antivirus penuh. Penilaian risiko didasarkan pada sumber instalasi dan izin yang diminta aplikasi, sehingga dapat menghasilkan false positive maupun false negative.\n\nSeluruh pemindaian berjalan lokal di perangkat. Satu-satunya data yang dikirim ke internet adalah hash SHA-256 file APK saat Anda menekan tombol \"Cek Hash di VirusTotal\" (file APK tidak pernah diunggah).</string>
+    <string name="disclaimer_body">AegisScan adalah alat edukasi dan audit privasi sederhana, bukan pengganti antivirus penuh. Penilaian risiko didasarkan pada sumber instalasi, sertifikat OEM, dan izin yang diminta/diaktifkan aplikasi, sehingga dapat menghasilkan false positive maupun false negative.\n\nSeluruh pemindaian berjalan lokal di perangkat. Satu-satunya data yang dikirim ke internet adalah hash SHA-256 file APK saat Anda menekan tombol \"Cek Hash di VirusTotal\" (file APK tidak pernah diunggah).</string>
+
+    <string name="report_executive_title">Ringkasan Eksekutif Audit</string>
+    <string name="report_high_risk_title">Aplikasi Berisiko Tinggi</string>
+    <string name="report_high_risk_empty">Tidak ditemukan aplikasi berisiko tinggi.</string>
+    <string name="report_device_audit_title">Status Audit Perangkat (6 Poin)</string>
 </resources>

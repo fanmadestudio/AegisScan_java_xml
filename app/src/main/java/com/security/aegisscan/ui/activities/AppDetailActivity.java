@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Toast;
@@ -24,10 +25,10 @@ import com.google.android.material.snackbar.Snackbar;
 import com.security.aegisscan.R;
 import com.security.aegisscan.data.local.ScanCacheRepository;
 import com.security.aegisscan.data.local.SettingsManager;
+import com.security.aegisscan.data.model.PermissionStatus;
 import com.security.aegisscan.data.model.RiskLevel;
 import com.security.aegisscan.data.model.ScannedApp;
 import com.security.aegisscan.data.model.VirusTotalResponse;
-import com.security.aegisscan.data.scanner.PermissionCatalog;
 import com.security.aegisscan.databinding.ActivityAppDetailBinding;
 import com.security.aegisscan.databinding.ItemPermissionDetailBinding;
 import com.security.aegisscan.ui.adapter.AppListAdapter;
@@ -36,11 +37,13 @@ import com.security.aegisscan.ui.viewmodel.ScannerViewModel;
 import java.util.List;
 
 /**
- * Halaman Detail Aplikasi: informasi paket, alasan risiko, daftar izin sensitif,
- * kalkulasi SHA-256 + cek VirusTotal, dan tombol pintas Pengaturan Aplikasi / Uninstall.
+ * Halaman Detail Aplikasi v1.2.0: informasi paket, badge OEM/Whitelist/Tersembunyi, alasan risiko,
+ * daftar izin sensitif (Aktif vs Belum Aktif), SHA-256 + VirusTotal, Whitelist toggle,
+ * pintasan Aksesibilitas, dan Pengaturan Aplikasi / Uninstall.
  */
 public class AppDetailActivity extends AppCompatActivity {
 
+    public static final String TAG_INTENT = "AegisScan.Intent";
     public static final String EXTRA_PACKAGE_NAME = "com.security.aegisscan.extra.PACKAGE_NAME";
 
     private ActivityAppDetailBinding binding;
@@ -76,6 +79,8 @@ public class AppDetailActivity extends AppCompatActivity {
             return;
         }
 
+        currentApp.setWhitelisted(settingsManager.isWhitelisted(currentApp.getPackageName()));
+
         bindAppHeader(currentApp);
         bindRiskReasons(currentApp);
         bindPermissions(currentApp);
@@ -98,13 +103,7 @@ public class AppDetailActivity extends AppCompatActivity {
         binding.tvDetailInstaller.setText(app.getInstallerName());
         binding.tvDetailApkPath.setText(app.getApkPath());
 
-        if (app.isSideloaded()) {
-            AppListAdapter.applyBadgeStyle(binding.tvDetailInstallerBadge, "Sideloaded",
-                    R.color.color_risk_medium, R.color.color_risk_medium_bg);
-        } else {
-            AppListAdapter.applyBadgeStyle(binding.tvDetailInstallerBadge, "Play Store",
-                    R.color.color_risk_low, R.color.color_risk_low_bg);
-        }
+        AppListAdapter.applyInstallSourceBadge(binding.tvDetailInstallerBadge, app.getInstallSourceType());
 
         RiskLevel level = app.getRiskLevel();
         if (level == RiskLevel.HIGH) {
@@ -116,6 +115,28 @@ public class AppDetailActivity extends AppCompatActivity {
         } else {
             AppListAdapter.applyBadgeStyle(binding.tvDetailRiskBadge, "Risiko " + level.getLabel(),
                     R.color.color_risk_low, R.color.color_risk_low_bg);
+        }
+
+        updateWhitelistUi(app.isWhitelisted());
+
+        if (app.isHiddenApp()) {
+            binding.tvDetailHiddenBadge.setVisibility(View.VISIBLE);
+            AppListAdapter.applyBadgeStyle(binding.tvDetailHiddenBadge, "Tersembunyi",
+                    R.color.color_risk_high, R.color.color_risk_high_bg);
+        } else {
+            binding.tvDetailHiddenBadge.setVisibility(View.GONE);
+        }
+    }
+
+    private void updateWhitelistUi(boolean whitelisted) {
+        if (whitelisted) {
+            binding.tvDetailWhitelistBadge.setVisibility(View.VISIBLE);
+            AppListAdapter.applyBadgeStyle(binding.tvDetailWhitelistBadge, "Whitelist",
+                    R.color.color_badge_info, R.color.color_badge_info_bg);
+            binding.btnToggleWhitelist.setText(R.string.btn_remove_whitelist);
+        } else {
+            binding.tvDetailWhitelistBadge.setVisibility(View.GONE);
+            binding.btnToggleWhitelist.setText(R.string.btn_add_whitelist);
         }
     }
 
@@ -155,29 +176,42 @@ public class AppDetailActivity extends AppCompatActivity {
     }
 
     private void bindPermissions(ScannedApp app) {
-        List<String> permissions = app.getDangerousPermissions();
-        binding.tvPermissionsHeading.setText("Izin Sensitif (" + permissions.size() + ")");
+        List<PermissionStatus> statuses = app.getPermissionStatuses();
+        binding.tvPermissionsHeading.setText("Izin Sensitif (" + statuses.size() + ")");
         binding.containerPermissions.removeAllViews();
 
-        if (permissions.isEmpty()) {
+        if (statuses.isEmpty()) {
             binding.tvNoPermissions.setVisibility(View.VISIBLE);
             return;
         }
         binding.tvNoPermissions.setVisibility(View.GONE);
 
         LayoutInflater inflater = LayoutInflater.from(this);
-        for (int i = 0; i < permissions.size(); i++) {
-            String perm = permissions.get(i);
-            PermissionCatalog.Info info = PermissionCatalog.infoOf(perm);
+        for (int i = 0; i < statuses.size(); i++) {
+            PermissionStatus status = statuses.get(i);
             ItemPermissionDetailBinding itemBinding =
                     ItemPermissionDetailBinding.inflate(inflater, binding.containerPermissions, false);
 
-            itemBinding.tvPermLabel.setText(info.getLabel());
-            itemBinding.tvPermCriticalTag.setVisibility(info.isCritical() ? View.VISIBLE : View.GONE);
-            int dot = perm.lastIndexOf('.');
-            itemBinding.tvPermCode.setText(dot >= 0 ? perm.substring(dot + 1) : perm);
-            itemBinding.tvPermDescription.setText(info.getDescription());
-            itemBinding.dividerPerm.setVisibility(i == permissions.size() - 1 ? View.GONE : View.VISIBLE);
+            itemBinding.tvPermLabel.setText(status.getLabel());
+            if (status.isGranted()) {
+                AppListAdapter.applyBadgeStyle(
+                        itemBinding.tvPermGrantStatus,
+                        "AKTIF",
+                        status.isCritical() ? R.color.color_risk_high : R.color.color_risk_medium,
+                        status.isCritical() ? R.color.color_risk_high_bg : R.color.color_risk_medium_bg
+                );
+            } else {
+                AppListAdapter.applyBadgeStyle(
+                        itemBinding.tvPermGrantStatus,
+                        "BELUM AKTIF",
+                        R.color.color_badge_neutral,
+                        R.color.color_badge_neutral_bg
+                );
+            }
+            itemBinding.tvPermCriticalTag.setVisibility(status.isCritical() ? View.VISIBLE : View.GONE);
+            itemBinding.tvPermCode.setText(status.getShortCode());
+            itemBinding.tvPermDescription.setText(status.getDescription());
+            itemBinding.dividerPerm.setVisibility(i == statuses.size() - 1 ? View.GONE : View.VISIBLE);
 
             binding.containerPermissions.addView(itemBinding.getRoot());
         }
@@ -221,9 +255,44 @@ public class AppDetailActivity extends AppCompatActivity {
             }
         });
 
+        binding.btnToggleWhitelist.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean nowWhitelisted = settingsManager.toggleWhitelist(app.getPackageName());
+                app.setWhitelisted(nowWhitelisted);
+                ScanCacheRepository.getInstance().updateWhitelistState(app.getPackageName(), nowWhitelisted);
+                updateWhitelistUi(nowWhitelisted);
+                int msgRes = nowWhitelisted ? R.string.msg_whitelist_added : R.string.msg_whitelist_removed;
+                Snackbar.make(binding.getRoot(), msgRes, Snackbar.LENGTH_SHORT).show();
+            }
+        });
+
+        if (app.hasAccessibilityPermission()) {
+            binding.btnOpenAccessibilitySettings.setVisibility(View.VISIBLE);
+            binding.btnOpenAccessibilitySettings.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Log.i(TAG_INTENT, "Meluncurkan Implicit Intent ACTION_ACCESSIBILITY_SETTINGS untuk "
+                            + app.getPackageName());
+                    Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(intent);
+                    } catch (ActivityNotFoundException e) {
+                        Toast.makeText(AppDetailActivity.this,
+                                "Tidak dapat membuka pengaturan aksesibilitas.", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+        } else {
+            binding.btnOpenAccessibilitySettings.setVisibility(View.GONE);
+        }
+
         binding.btnOpenAppSettings.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                Log.i(TAG_INTENT, "Meluncurkan Implicit Intent ACTION_APPLICATION_DETAILS_SETTINGS untuk "
+                        + app.getPackageName());
                 Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                 intent.setData(Uri.fromParts("package", app.getPackageName(), null));
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -349,6 +418,7 @@ public class AppDetailActivity extends AppCompatActivity {
                 .setPositiveButton("Buka Pengaturan", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
+                        Log.i(TAG_INTENT, "Meluncurkan Explicit Intent ke SettingsActivity dari dialog API Key");
                         startActivity(new Intent(AppDetailActivity.this, SettingsActivity.class));
                     }
                 })
@@ -357,6 +427,7 @@ public class AppDetailActivity extends AppCompatActivity {
     }
 
     private void openUrl(String url) {
+        Log.i(TAG_INTENT, "Meluncurkan Implicit Intent ACTION_VIEW untuk laporan VirusTotal");
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {

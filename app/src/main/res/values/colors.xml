@@ -15,13 +15,17 @@
     <color name="color_on_primary_container">#FF064E3B</color>
     <color name="color_secondary">#FF0284C7</color>
 
-    <!-- Risk Semantic Colors -->
+    <!-- Risk & Status Semantic Colors -->
     <color name="color_risk_high">#FFDC2626</color>
     <color name="color_risk_high_bg">#FFFEE2E2</color>
     <color name="color_risk_medium">#FFB45309</color>
     <color name="color_risk_medium_bg">#FFFEF3C7</color>
     <color name="color_risk_low">#FF059669</color>
     <color name="color_risk_low_bg">#FFD1FAE5</color>
+    <color name="color_badge_info">#FF0369A1</color>
+    <color name="color_badge_info_bg">#FFE0F2FE</color>
+    <color name="color_badge_neutral">#FF475569</color>
+    <color name="color_badge_neutral_bg">#FFE2E8F0</color>
 
     <!-- Summary Card Gradient (always dark Cyber Slate for high contrast) -->
     <color name="color_summary_start">#FF0F172A</color>

@@ -8,19 +8,24 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
+import com.security.aegisscan.data.local.AppHashInventoryRepository;
 import com.security.aegisscan.data.local.ScanCacheRepository;
+import com.security.aegisscan.data.local.SettingsManager;
+import com.security.aegisscan.data.model.DeviceSecurityAudit;
 import com.security.aegisscan.data.model.RiskLevel;
 import com.security.aegisscan.data.model.ScannedApp;
 import com.security.aegisscan.data.model.VirusTotalResponse;
 import com.security.aegisscan.data.remote.RetrofitClient;
 import com.security.aegisscan.data.remote.VirusTotalApi;
 import com.security.aegisscan.data.scanner.AppScannerEngine;
+import com.security.aegisscan.data.scanner.DeviceSecurityAuditor;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -30,13 +35,14 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 /**
- * ViewModel berbasis LiveData dan ExecutorService untuk pemindaian lokal,
- * filter/pencarian daftar aplikasi, perhitungan SHA-256, dan pengecekan VirusTotal.
+ * ViewModel berbasis LiveData dan ExecutorService untuk pemindaian lokal v1.2.0,
+ * audit perangkat 6 poin, manajemen Whitelist, inventaris hash tersembunyi,
+ * filter/pencarian, kalkulasi SHA-256, dan pengecekan VirusTotal.
  */
 public class ScannerViewModel extends AndroidViewModel {
 
     public enum AppFilter {
-        ALL, HIGH, MEDIUM, SIDELOADED
+        ALL, HIGH, MEDIUM, LOW, SIDELOADED
     }
 
     public static final class ScanState {
@@ -73,13 +79,35 @@ public class ScannerViewModel extends AndroidViewModel {
         public final int total;
         public final int high;
         public final int medium;
+        public final int low;
         public final int sideloaded;
+        public final int hidden;
+        public final int whitelisted;
+        @NonNull
+        public final ArrayList<String> highRiskAppNames;
 
-        public ScanSummary(int total, int high, int medium, int sideloaded) {
+        public ScanSummary(
+                int total,
+                int high,
+                int medium,
+                int low,
+                int sideloaded,
+                int hidden,
+                int whitelisted,
+                @NonNull List<String> highRiskAppNames
+        ) {
             this.total = total;
             this.high = high;
             this.medium = medium;
+            this.low = low;
             this.sideloaded = sideloaded;
+            this.hidden = hidden;
+            this.whitelisted = whitelisted;
+            this.highRiskAppNames = new ArrayList<>(highRiskAppNames);
+        }
+
+        public static ScanSummary empty() {
+            return new ScanSummary(0, 0, 0, 0, 0, 0, 0, Collections.<String>emptyList());
         }
     }
 
@@ -152,13 +180,17 @@ public class ScannerViewModel extends AndroidViewModel {
     }
 
     private final AppScannerEngine scannerEngine;
+    private final DeviceSecurityAuditor deviceSecurityAuditor;
     private final ScanCacheRepository cacheRepository;
+    private final SettingsManager settingsManager;
+    private final AppHashInventoryRepository hashInventoryRepository;
     private final ExecutorService executorService;
     private final AtomicBoolean isScanning = new AtomicBoolean(false);
 
     private final MutableLiveData<ScanState> scanState = new MutableLiveData<>(ScanState.idle());
-    private final MutableLiveData<ScanSummary> summary = new MutableLiveData<>(new ScanSummary(0, 0, 0, 0));
-    private final MutableLiveData<List<ScannedApp>> filteredApps = new MutableLiveData<>(Collections.emptyList());
+    private final MutableLiveData<ScanSummary> summary = new MutableLiveData<>(ScanSummary.empty());
+    private final MutableLiveData<List<ScannedApp>> filteredApps = new MutableLiveData<>(Collections.<ScannedApp>emptyList());
+    private final MutableLiveData<DeviceSecurityAudit> deviceAudit = new MutableLiveData<>();
     private final MutableLiveData<HashState> hashState = new MutableLiveData<>();
     private final MutableLiveData<VirusTotalState> virusTotalState = new MutableLiveData<>(VirusTotalState.idle());
 
@@ -171,15 +203,22 @@ public class ScannerViewModel extends AndroidViewModel {
     public ScannerViewModel(@NonNull Application application) {
         super(application);
         this.scannerEngine = new AppScannerEngine(application);
+        this.deviceSecurityAuditor = new DeviceSecurityAuditor(application);
         this.cacheRepository = ScanCacheRepository.getInstance();
+        this.settingsManager = new SettingsManager(application);
+        this.hashInventoryRepository = AppHashInventoryRepository.getInstance(application);
         this.executorService = Executors.newSingleThreadExecutor();
 
         List<ScannedApp> cached = cacheRepository.getAll();
         if (!cached.isEmpty()) {
-            allScannedApps = cached;
+            allScannedApps = new ArrayList<>(cached);
+            syncWhitelistIntoMemory();
             updateSummaryAndFilter();
             scanState.setValue(ScanState.completed());
         }
+
+        refreshDeviceAudit();
+        hashInventoryRepository.triggerBackgroundSync();
     }
 
     public LiveData<ScanState> getScanState() {
@@ -194,6 +233,10 @@ public class ScannerViewModel extends AndroidViewModel {
         return filteredApps;
     }
 
+    public LiveData<DeviceSecurityAudit> getDeviceAudit() {
+        return deviceAudit;
+    }
+
     public LiveData<HashState> getHashState() {
         return hashState;
     }
@@ -206,6 +249,35 @@ public class ScannerViewModel extends AndroidViewModel {
         return currentFilter != AppFilter.ALL || !currentQuery.trim().isEmpty();
     }
 
+    public void refreshDeviceAudit() {
+        executorService.execute(new Runnable() {
+            @Override
+            public void run() {
+                DeviceSecurityAudit audit = deviceSecurityAuditor.runAudit(allScannedApps);
+                deviceAudit.postValue(audit);
+            }
+        });
+    }
+
+    public void refreshWhitelistState() {
+        if (allScannedApps.isEmpty()) {
+            return;
+        }
+        syncWhitelistIntoMemory();
+        updateSummaryAndFilter();
+    }
+
+    private void syncWhitelistIntoMemory() {
+        Set<String> whitelist = settingsManager.getWhitelistedPackages();
+        cacheRepository.syncWhitelist(whitelist);
+        List<ScannedApp> copy = new ArrayList<>(allScannedApps);
+        for (ScannedApp app : copy) {
+            app.setWhitelisted(whitelist.contains(app.getPackageName()));
+        }
+        AppScannerEngine.sortScannedApps(copy);
+        allScannedApps = copy;
+    }
+
     public void startScan() {
         if (!isScanning.compareAndSet(false, true)) {
             return;
@@ -216,6 +288,7 @@ public class ScannerViewModel extends AndroidViewModel {
             @Override
             public void run() {
                 try {
+                    Set<String> whitelist = settingsManager.getWhitelistedPackages();
                     List<ScannedApp> scanned = scannerEngine.scanInstalledUserApps(
                             new AppScannerEngine.ScanProgressListener() {
                                 @Override
@@ -223,12 +296,16 @@ public class ScannerViewModel extends AndroidViewModel {
                                     int pct = total == 0 ? 100 : (int) ((count * 100L) / total);
                                     scanState.postValue(ScanState.scanning(pct, count, total, currentAppName));
                                 }
-                            }
+                            },
+                            whitelist
                     );
                     cacheRepository.replaceAll(scanned);
                     allScannedApps = scanned;
                     updateSummaryAndFilter();
+                    DeviceSecurityAudit audit = deviceSecurityAuditor.runAudit(scanned);
+                    deviceAudit.postValue(audit);
                     scanState.postValue(ScanState.completed());
+                    hashInventoryRepository.triggerBackgroundSync();
                 } catch (Exception e) {
                     scanState.postValue(ScanState.idle());
                 } finally {
@@ -257,19 +334,35 @@ public class ScannerViewModel extends AndroidViewModel {
         int total = allScannedApps.size();
         int high = 0;
         int medium = 0;
+        int low = 0;
         int sideloaded = 0;
+        int hidden = 0;
+        int whitelisted = 0;
+        List<String> highNames = new ArrayList<>();
 
         for (ScannedApp app : allScannedApps) {
-            if (app.getRiskLevel() == RiskLevel.HIGH) {
-                high++;
-            } else if (app.getRiskLevel() == RiskLevel.MEDIUM) {
-                medium++;
+            if (app.isWhitelisted()) {
+                whitelisted++;
+                low++;
+            } else {
+                RiskLevel level = app.getRiskLevel();
+                if (level == RiskLevel.HIGH) {
+                    high++;
+                    highNames.add(app.getAppName() + " (" + app.getPackageName() + ")");
+                } else if (level == RiskLevel.MEDIUM) {
+                    medium++;
+                } else {
+                    low++;
+                }
             }
             if (app.isSideloaded()) {
                 sideloaded++;
             }
+            if (app.isHiddenApp()) {
+                hidden++;
+            }
         }
-        summary.postValue(new ScanSummary(total, high, medium, sideloaded));
+        summary.postValue(new ScanSummary(total, high, medium, low, sideloaded, hidden, whitelisted, highNames));
         applyFilterAndSearch();
     }
 
@@ -278,13 +371,17 @@ public class ScannerViewModel extends AndroidViewModel {
         List<ScannedApp> result = new ArrayList<>();
 
         for (ScannedApp app : allScannedApps) {
+            RiskLevel effective = app.getEffectiveRiskLevel();
             boolean matchesFilter;
             switch (currentFilter) {
                 case HIGH:
-                    matchesFilter = app.getRiskLevel() == RiskLevel.HIGH;
+                    matchesFilter = effective == RiskLevel.HIGH;
                     break;
                 case MEDIUM:
-                    matchesFilter = app.getRiskLevel() == RiskLevel.MEDIUM;
+                    matchesFilter = effective == RiskLevel.MEDIUM;
+                    break;
+                case LOW:
+                    matchesFilter = effective == RiskLevel.LOW;
                     break;
                 case SIDELOADED:
                     matchesFilter = app.isSideloaded();
@@ -309,7 +406,7 @@ public class ScannerViewModel extends AndroidViewModel {
     }
 
     /**
-     * Menghitung SHA-256 APK di background thread (menggunakan cache bila sudah ada).
+     * Memuat SHA-256 APK: cek cache objek -> cek inventaris backend tersembunyi -> hitung streaming.
      */
     public void loadSha256(@NonNull final ScannedApp app) {
         String existing = app.getSha256Hash();
@@ -322,6 +419,13 @@ public class ScannerViewModel extends AndroidViewModel {
         executorService.execute(new Runnable() {
             @Override
             public void run() {
+                String indexed = hashInventoryRepository.findApkSha256(
+                        app.getPackageName(), app.getApkPath());
+                if (indexed != null && !indexed.isEmpty()) {
+                    cacheRepository.updateSha256(app.getPackageName(), indexed);
+                    hashState.postValue(HashState.success(indexed));
+                    return;
+                }
                 try {
                     String sha256 = AppScannerEngine.calculateSha256(app.getApkPath());
                     cacheRepository.updateSha256(app.getPackageName(), sha256);

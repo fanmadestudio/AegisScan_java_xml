@@ -1,13 +1,19 @@
 package com.security.aegisscan.ui.activities;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.Log;
+import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.lifecycle.Observer;
@@ -16,22 +22,30 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.google.android.material.chip.ChipGroup;
 import com.security.aegisscan.R;
+import com.security.aegisscan.data.model.DeviceSecurityAudit;
 import com.security.aegisscan.data.model.ScannedApp;
 import com.security.aegisscan.databinding.ActivityMainBinding;
+import com.security.aegisscan.databinding.ItemDeviceAuditBinding;
 import com.security.aegisscan.ui.adapter.AppListAdapter;
 import com.security.aegisscan.ui.viewmodel.ScannerViewModel;
 
 import java.util.List;
 
 /**
- * Activity utama (Dashboard) AegisScan menggunakan ViewBinding, LiveData, dan RecyclerView.
+ * Activity utama (Dashboard) AegisScan v1.2.0 menggunakan ViewBinding, LiveData, dan RecyclerView.
  */
 public class MainActivity extends AppCompatActivity {
+
+    public static final String TAG_INTENT = "AegisScan.Intent";
 
     private ActivityMainBinding binding;
     private ScannerViewModel viewModel;
     private AppListAdapter adapter;
     private ScannerViewModel.ScanState latestScanState = ScannerViewModel.ScanState.idle();
+    private ScannerViewModel.ScanSummary latestSummary = ScannerViewModel.ScanSummary.empty();
+    @Nullable
+    private DeviceSecurityAudit latestAudit;
+    private boolean auditExpanded = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,11 +61,19 @@ public class MainActivity extends AppCompatActivity {
         observeViewModel();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        viewModel.refreshWhitelistState();
+        viewModel.refreshDeviceAudit();
+    }
+
     private void setupToolbar() {
         binding.toolbar.setOnMenuItemClickListener(new Toolbar.OnMenuItemClickListener() {
             @Override
             public boolean onMenuItemClick(MenuItem item) {
                 if (item.getItemId() == R.id.action_settings) {
+                    Log.i(TAG_INTENT, "Meluncurkan Explicit Intent ke SettingsActivity");
                     startActivity(new Intent(MainActivity.this, SettingsActivity.class));
                     return true;
                 }
@@ -64,6 +86,7 @@ public class MainActivity extends AppCompatActivity {
         adapter = new AppListAdapter(new AppListAdapter.OnAppClickListener() {
             @Override
             public void onAppClick(@NonNull ScannedApp app) {
+                Log.i(TAG_INTENT, "Meluncurkan Explicit Intent ke AppDetailActivity untuk " + app.getPackageName());
                 Intent intent = new Intent(MainActivity.this, AppDetailActivity.class);
                 intent.putExtra(AppDetailActivity.EXTRA_PACKAGE_NAME, app.getPackageName());
                 startActivity(intent);
@@ -78,6 +101,45 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onClick(View v) {
                 viewModel.startScan();
+            }
+        });
+
+        binding.btnOpenReport.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSecurityReport();
+            }
+        });
+
+        View.OnClickListener toggleAuditListener = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                auditExpanded = !auditExpanded;
+                binding.containerDeviceAudit.setVisibility(auditExpanded ? View.VISIBLE : View.GONE);
+                binding.tvToggleAuditDetails.setText(auditExpanded ? "Tutup ▴" : "Rincian ▾");
+            }
+        };
+        binding.tvToggleAuditDetails.setOnClickListener(toggleAuditListener);
+        binding.layoutAuditHeader.setOnClickListener(toggleAuditListener);
+
+        binding.btnAuditLockScreen.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSystemSettings(Settings.ACTION_SECURITY_SETTINGS, "Pengaturan Keamanan / Kunci Layar");
+            }
+        });
+
+        binding.btnAuditDeveloper.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSystemSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, "Opsi Pengembang");
+            }
+        });
+
+        binding.btnAuditAccessibility.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSystemSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS, "Pengaturan Aksesibilitas");
             }
         });
 
@@ -108,6 +170,8 @@ public class MainActivity extends AppCompatActivity {
                     viewModel.setFilter(ScannerViewModel.AppFilter.HIGH);
                 } else if (id == R.id.chipMedium) {
                     viewModel.setFilter(ScannerViewModel.AppFilter.MEDIUM);
+                } else if (id == R.id.chipLow) {
+                    viewModel.setFilter(ScannerViewModel.AppFilter.LOW);
                 } else if (id == R.id.chipSideloaded) {
                     viewModel.setFilter(ScannerViewModel.AppFilter.SIDELOADED);
                 } else {
@@ -117,14 +181,74 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void openSecurityReport() {
+        Intent intent = new Intent(MainActivity.this, SecurityReportActivity.class);
+        intent.putExtra(SecurityReportActivity.EXTRA_TOTAL_APPS, latestSummary.total);
+        intent.putExtra(SecurityReportActivity.EXTRA_HIGH_RISK_COUNT, latestSummary.high);
+        intent.putExtra(SecurityReportActivity.EXTRA_MEDIUM_RISK_COUNT, latestSummary.medium);
+        intent.putExtra(SecurityReportActivity.EXTRA_LOW_RISK_COUNT, latestSummary.low);
+        intent.putExtra(SecurityReportActivity.EXTRA_SIDELOADED_COUNT, latestSummary.sideloaded);
+        intent.putExtra(SecurityReportActivity.EXTRA_HIDDEN_APPS_COUNT, latestSummary.hidden);
+        intent.putExtra(SecurityReportActivity.EXTRA_DEVICE_AUDIT_SUMMARY, buildAuditReportSummary());
+        intent.putStringArrayListExtra(
+                SecurityReportActivity.EXTRA_HIGH_RISK_APP_NAMES,
+                latestSummary.highRiskAppNames
+        );
+
+        Log.i(TAG_INTENT, "Meluncurkan Explicit Intent ke SecurityReportActivity | total="
+                + latestSummary.total + ", high=" + latestSummary.high);
+        startActivity(intent);
+    }
+
+    @NonNull
+    private String buildAuditReportSummary() {
+        if (latestAudit == null) {
+            return "Audit perangkat belum tersedia.";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(latestAudit.getSummaryText());
+        for (DeviceSecurityAudit.CheckItem item : latestAudit.getItems()) {
+            sb.append("\n• ").append(item.getTitle())
+                    .append(" [").append(item.getStatus().getLabel()).append("]: ")
+                    .append(item.getDetail());
+        }
+        return sb.toString();
+    }
+
+    private void openSystemSettings(@NonNull String action, @NonNull String label) {
+        Log.i(TAG_INTENT, "Meluncurkan Implicit Intent " + action + " (" + label + ")");
+        Intent intent = new Intent(action);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (ActivityNotFoundException ex) {
+                Toast.makeText(this, "Tidak dapat membuka " + label + ".", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
     private void observeViewModel() {
         viewModel.getSummary().observe(this, new Observer<ScannerViewModel.ScanSummary>() {
             @Override
             public void onChanged(ScannerViewModel.ScanSummary summary) {
+                latestSummary = summary;
                 binding.tvStatTotal.setText(String.valueOf(summary.total));
                 binding.tvStatHigh.setText(String.valueOf(summary.high));
                 binding.tvStatMedium.setText(String.valueOf(summary.medium));
                 binding.tvStatSideloaded.setText(String.valueOf(summary.sideloaded));
+            }
+        });
+
+        viewModel.getDeviceAudit().observe(this, new Observer<DeviceSecurityAudit>() {
+            @Override
+            public void onChanged(DeviceSecurityAudit audit) {
+                if (audit != null) {
+                    latestAudit = audit;
+                    renderDeviceAudit(audit);
+                }
             }
         });
 
@@ -165,6 +289,43 @@ public class MainActivity extends AppCompatActivity {
                 updateEmptyState(apps.size());
             }
         });
+    }
+
+    private void renderDeviceAudit(@NonNull DeviceSecurityAudit audit) {
+        binding.tvAuditSummary.setText(audit.getSummaryText());
+
+        DeviceSecurityAudit.Status overall = audit.getOverallStatus();
+        if (overall == DeviceSecurityAudit.Status.DANGER) {
+            AppListAdapter.applyBadgeStyle(binding.tvAuditOverallBadge, overall.getLabel(),
+                    R.color.color_risk_high, R.color.color_risk_high_bg);
+        } else if (overall == DeviceSecurityAudit.Status.WARNING) {
+            AppListAdapter.applyBadgeStyle(binding.tvAuditOverallBadge, overall.getLabel(),
+                    R.color.color_risk_medium, R.color.color_risk_medium_bg);
+        } else {
+            AppListAdapter.applyBadgeStyle(binding.tvAuditOverallBadge, overall.getLabel(),
+                    R.color.color_risk_low, R.color.color_risk_low_bg);
+        }
+
+        binding.containerDeviceAudit.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (DeviceSecurityAudit.CheckItem item : audit.getItems()) {
+            ItemDeviceAuditBinding itemBinding =
+                    ItemDeviceAuditBinding.inflate(inflater, binding.containerDeviceAudit, false);
+            itemBinding.tvAuditItemTitle.setText(item.getTitle());
+            itemBinding.tvAuditItemDetail.setText(item.getDetail());
+
+            if (item.getStatus() == DeviceSecurityAudit.Status.DANGER) {
+                AppListAdapter.applyBadgeStyle(itemBinding.tvAuditItemStatus, item.getStatus().getLabel(),
+                        R.color.color_risk_high, R.color.color_risk_high_bg);
+            } else if (item.getStatus() == DeviceSecurityAudit.Status.WARNING) {
+                AppListAdapter.applyBadgeStyle(itemBinding.tvAuditItemStatus, item.getStatus().getLabel(),
+                        R.color.color_risk_medium, R.color.color_risk_medium_bg);
+            } else {
+                AppListAdapter.applyBadgeStyle(itemBinding.tvAuditItemStatus, item.getStatus().getLabel(),
+                        R.color.color_risk_low, R.color.color_risk_low_bg);
+            }
+            binding.containerDeviceAudit.addView(itemBinding.getRoot());
+        }
     }
 
     private void updateEmptyState(int itemCount) {

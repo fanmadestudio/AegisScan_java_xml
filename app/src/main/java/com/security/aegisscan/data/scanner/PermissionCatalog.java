@@ -158,6 +158,11 @@ public final class PermissionCatalog {
     private PermissionCatalog() {
     }
 
+    @NonNull
+    public static List<Info> getAllInfos() {
+        return ALL_LIST;
+    }
+
     public static boolean isMonitored(String permission) {
         return permission != null && BY_NAME.containsKey(permission);
     }

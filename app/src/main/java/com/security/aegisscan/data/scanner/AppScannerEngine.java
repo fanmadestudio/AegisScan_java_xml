@@ -1,18 +1,27 @@
 package com.security.aegisscan.data.scanner;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.InstallSourceInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
-import android.content.pm.ActivityInfo;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.util.Log;
+import android.view.accessibility.AccessibilityManager;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.security.aegisscan.data.model.InstallSourceType;
+import com.security.aegisscan.data.model.PermissionStatus;
 import com.security.aegisscan.data.model.RiskLevel;
 import com.security.aegisscan.data.model.ScannedApp;
 
@@ -23,21 +32,59 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Mesin pemindai aplikasi terpasang dan utilitas SHA-256 streaming.
+ * Mesin pemindai aplikasi terpasang v1.2.0 dan utilitas SHA-256 streaming.
  * Harus dipanggil dari background thread agar tidak memblokir UI.
  */
 public class AppScannerEngine {
 
+    public static final String TAG = "AegisScan.Scanner";
     public static final String OWN_PACKAGE = "com.security.aegisscan";
     public static final String PLAY_STORE_PACKAGE = "com.android.vending";
+
+    private static final Map<String, String> TRUSTED_STORE_NAMES;
+    private static final Map<String, String> OEM_INSTALLER_NAMES;
+
+    static {
+        Map<String, String> stores = new HashMap<>();
+        stores.put("com.sec.android.app.samsungapps", "Samsung Galaxy Store");
+        stores.put("com.xiaomi.mipicks", "Xiaomi GetApps");
+        stores.put("com.xiaomi.discover", "Xiaomi GetApps");
+        stores.put("com.huawei.appmarket", "Huawei AppGallery");
+        stores.put("com.heytap.market", "OPPO/OnePlus App Market");
+        stores.put("com.oppo.market", "OPPO App Market");
+        stores.put("com.bbk.appstore", "vivo V-Appstore");
+        stores.put("com.vivo.appstore", "vivo V-Appstore");
+        stores.put("com.amazon.venezia", "Amazon Appstore");
+        stores.put("org.fdroid.fdroid", "F-Droid");
+        stores.put("org.fdroid.fdroid.privileged", "F-Droid Privileged");
+        TRUSTED_STORE_NAMES = Collections.unmodifiableMap(stores);
+
+        Map<String, String> oem = new HashMap<>();
+        oem.put("com.samsung.android.preloadinstaller", "Samsung Preload Installer");
+        oem.put("com.sec.android.preloadinstaller", "Samsung Preload Installer");
+        oem.put("com.sec.android.easyMover", "Samsung Smart Switch");
+        oem.put("com.sec.android.easyMover.Agent", "Samsung Smart Switch");
+        oem.put("com.samsung.android.scloud", "Samsung Cloud");
+        oem.put("com.samsung.android.app.omcagent", "Samsung OMC Agent");
+        oem.put("com.samsung.android.app.omcagent.service", "Samsung OMC Agent");
+        oem.put("com.wssyncmldm", "Samsung Software Update");
+        oem.put("com.sec.android.soagent", "Samsung Software Update");
+        oem.put("com.google.android.apps.restore", "Google Restore");
+        oem.put("com.android.managedprovisioning", "Android Provisioning");
+        OEM_INSTALLER_NAMES = Collections.unmodifiableMap(oem);
+    }
 
     public interface ScanProgressListener {
         void onProgress(int scanned, int total, @NonNull String currentAppName);
@@ -53,17 +100,23 @@ public class AppScannerEngine {
         }
     }
 
+    private final Context appContext;
     private final PackageManager packageManager;
 
     public AppScannerEngine(@NonNull Context context) {
-        this.packageManager = context.getApplicationContext().getPackageManager();
+        this.appContext = context.getApplicationContext();
+        this.packageManager = this.appContext.getPackageManager();
     }
 
     /**
-     * Memindai seluruh aplikasi pengguna (non-sistem) yang terpasang pada perangkat.
+     * Memindai seluruh aplikasi pengguna (non-sistem dan bukan updated system app).
      */
     @NonNull
-    public List<ScannedApp> scanInstalledUserApps(@Nullable ScanProgressListener listener) {
+    public List<ScannedApp> scanInstalledUserApps(
+            @Nullable ScanProgressListener listener,
+            @NonNull Set<String> whitelistedPackages
+    ) {
+        long startTime = System.currentTimeMillis();
         List<PackageInfo> allPackages = getInstalledPackagesCompat();
         List<PackageInfo> userPackages = new ArrayList<>();
 
@@ -72,20 +125,50 @@ public class AppScannerEngine {
             if (appInfo == null) {
                 continue;
             }
-            boolean isUserApp = (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0;
-            if (isUserApp && !OWN_PACKAGE.equals(pkg.packageName)) {
+            boolean isSystem = (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                    || (appInfo.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+            if (!isSystem && !OWN_PACKAGE.equals(pkg.packageName)) {
                 userPackages.add(pkg);
             }
         }
 
+        Set<String> oemReferencePackages = collectSystemReferencePackages();
+        Set<String> activeAccessibilityPackages = queryActiveAccessibilityPackages();
+        Set<String> activeDeviceAdminPackages = queryActiveDeviceAdminPackages();
+
         int total = userPackages.size();
         List<ScannedApp> results = new ArrayList<>(total);
 
+        int highCount = 0;
+        int mediumCount = 0;
+        int lowCount = 0;
+        int sideloadedCount = 0;
+        int hiddenCount = 0;
+
         for (int i = 0; i < total; i++) {
             PackageInfo pkg = userPackages.get(i);
-            ScannedApp analyzed = analyzePackage(pkg);
+            ScannedApp analyzed = analyzePackage(
+                    pkg,
+                    oemReferencePackages,
+                    activeAccessibilityPackages,
+                    activeDeviceAdminPackages,
+                    whitelistedPackages.contains(pkg.packageName)
+            );
             if (analyzed != null) {
                 results.add(analyzed);
+                if (analyzed.getRiskLevel() == RiskLevel.HIGH) {
+                    highCount++;
+                } else if (analyzed.getRiskLevel() == RiskLevel.MEDIUM) {
+                    mediumCount++;
+                } else {
+                    lowCount++;
+                }
+                if (analyzed.isSideloaded()) {
+                    sideloadedCount++;
+                }
+                if (analyzed.isHiddenApp()) {
+                    hiddenCount++;
+                }
             }
             if (listener != null) {
                 String currentName = analyzed != null ? analyzed.getAppName() : pkg.packageName;
@@ -93,23 +176,53 @@ public class AppScannerEngine {
             }
         }
 
-        Collections.sort(results, new Comparator<ScannedApp>() {
+        sortScannedApps(results);
+
+        long durationMs = System.currentTimeMillis() - startTime;
+        Log.i(TAG, "Scan selesai dalam " + durationMs + " ms | totalPaket=" + allPackages.size()
+                + ", aplikasiPengguna=" + results.size()
+                + ", HIGH=" + highCount
+                + ", MEDIUM=" + mediumCount
+                + ", LOW=" + lowCount
+                + ", sideloaded=" + sideloadedCount
+                + ", hidden=" + hiddenCount);
+
+        return results;
+    }
+
+    @NonNull
+    public List<ScannedApp> scanInstalledUserApps(@Nullable ScanProgressListener listener) {
+        return scanInstalledUserApps(listener, Collections.<String>emptySet());
+    }
+
+    public static void sortScannedApps(@NonNull List<ScannedApp> list) {
+        Collections.sort(list, new Comparator<ScannedApp>() {
             @Override
             public int compare(ScannedApp a, ScannedApp b) {
-                int riskCompare = Integer.compare(a.getRiskLevel().ordinal(), b.getRiskLevel().ordinal());
+                int riskCompare = Integer.compare(
+                        a.getEffectiveRiskLevel().ordinal(),
+                        b.getEffectiveRiskLevel().ordinal()
+                );
                 if (riskCompare != 0) {
                     return riskCompare;
+                }
+                if (a.isWhitelisted() != b.isWhitelisted()) {
+                    return a.isWhitelisted() ? 1 : -1;
                 }
                 return a.getAppName().toLowerCase(Locale.getDefault())
                         .compareTo(b.getAppName().toLowerCase(Locale.getDefault()));
             }
         });
-
-        return results;
     }
 
     @Nullable
-    private ScannedApp analyzePackage(@NonNull PackageInfo pkg) {
+    private ScannedApp analyzePackage(
+            @NonNull PackageInfo pkg,
+            @NonNull Set<String> oemReferencePackages,
+            @NonNull Set<String> activeAccessibilityPackages,
+            @NonNull Set<String> activeDeviceAdminPackages,
+            boolean isWhitelisted
+    ) {
         ApplicationInfo appInfo = pkg.applicationInfo;
         if (appInfo == null) {
             return null;
@@ -122,11 +235,27 @@ public class AppScannerEngine {
         String apkPath = appInfo.sourceDir != null ? appInfo.sourceDir : "-";
 
         String installerPackage = resolveInstallerPackage(packageName);
-        boolean isSideloaded = !PLAY_STORE_PACKAGE.equals(installerPackage);
-        String installerName = resolveInstallerName(installerPackage);
+        boolean matchesOemSignature = matchesSystemOrOemSignature(packageName, oemReferencePackages);
+        InstallSourceType sourceType = classifyInstallSource(installerPackage, matchesOemSignature);
+        String installerName = resolveInstallerName(installerPackage, sourceType, matchesOemSignature);
 
-        List<String> dangerousPermissions = detectDangerousPermissions(pkg);
-        RiskResult riskResult = evaluateRisk(isSideloaded, installerName, dangerousPermissions);
+        boolean accessibilityActive = activeAccessibilityPackages.contains(packageName);
+        boolean deviceAdminActive = activeDeviceAdminPackages.contains(packageName);
+        boolean isHiddenApp = (sourceType != InstallSourceType.OEM_VERIFIED)
+                && (packageManager.getLaunchIntentForPackage(packageName) == null);
+
+        List<PermissionStatus> permissionStatuses = detectPermissionStatuses(
+                pkg, accessibilityActive, deviceAdminActive
+        );
+
+        RiskScoringPolicy.Result riskResult = RiskScoringPolicy.evaluate(
+                sourceType,
+                installerName,
+                permissionStatuses,
+                accessibilityActive,
+                deviceAdminActive,
+                isHiddenApp
+        );
 
         return new ScannedApp(
                 appName,
@@ -135,13 +264,155 @@ public class AppScannerEngine {
                 icon,
                 installerPackage,
                 installerName,
-                isSideloaded,
-                dangerousPermissions,
+                sourceType,
+                isHiddenApp,
+                accessibilityActive,
+                deviceAdminActive,
+                permissionStatuses,
                 riskResult.riskLevel,
                 riskResult.reasons,
                 apkPath,
-                null
+                null,
+                isWhitelisted
         );
+    }
+
+    @NonNull
+    public static InstallSourceType classifyInstallSource(
+            @Nullable String installerPackage,
+            boolean matchesOemSignature
+    ) {
+        if (matchesOemSignature) {
+            return InstallSourceType.OEM_VERIFIED;
+        }
+        if (installerPackage != null) {
+            if (PLAY_STORE_PACKAGE.equals(installerPackage)) {
+                return InstallSourceType.PLAY_STORE;
+            }
+            if (TRUSTED_STORE_NAMES.containsKey(installerPackage)) {
+                return InstallSourceType.TRUSTED_STORE;
+            }
+            if (OEM_INSTALLER_NAMES.containsKey(installerPackage)) {
+                return InstallSourceType.OEM_VERIFIED;
+            }
+        }
+        return InstallSourceType.SIDELOADED;
+    }
+
+    @NonNull
+    private Set<String> collectSystemReferencePackages() {
+        Set<String> refs = new HashSet<>();
+        refs.add("android");
+
+        // Tambahkan toko sistem dan launcher sistem yang memiliki FLAG_SYSTEM
+        List<String> candidates = new ArrayList<>(TRUSTED_STORE_NAMES.keySet());
+        candidates.addAll(OEM_INSTALLER_NAMES.keySet());
+        candidates.add(PLAY_STORE_PACKAGE);
+
+        for (String pkgName : candidates) {
+            if (isSystemPackageInstalled(pkgName)) {
+                refs.add(pkgName);
+            }
+        }
+
+        try {
+            Intent homeIntent = new Intent(Intent.ACTION_MAIN);
+            homeIntent.addCategory(Intent.CATEGORY_HOME);
+            List<ResolveInfo> homes = queryIntentActivitiesCompat(homeIntent);
+            for (ResolveInfo info : homes) {
+                if (info.activityInfo != null && info.activityInfo.packageName != null) {
+                    String homePkg = info.activityInfo.packageName;
+                    if (isSystemPackageInstalled(homePkg)) {
+                        refs.add(homePkg);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        return refs;
+    }
+
+    private boolean isSystemPackageInstalled(@NonNull String packageName) {
+        try {
+            ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
+            return (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean matchesSystemOrOemSignature(
+            @NonNull String packageName,
+            @NonNull Set<String> referencePackages
+    ) {
+        for (String ref : referencePackages) {
+            try {
+                if (packageManager.checkSignatures(packageName, ref) == PackageManager.SIGNATURE_MATCH) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return false;
+    }
+
+    @NonNull
+    private Set<String> queryActiveAccessibilityPackages() {
+        Set<String> active = new HashSet<>();
+        try {
+            AccessibilityManager am = (AccessibilityManager)
+                    appContext.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am == null) {
+                return active;
+            }
+            List<AccessibilityServiceInfo> services =
+                    am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+            if (services != null) {
+                for (AccessibilityServiceInfo info : services) {
+                    if (info != null && info.getResolveInfo() != null
+                            && info.getResolveInfo().serviceInfo != null
+                            && info.getResolveInfo().serviceInfo.packageName != null) {
+                        active.add(info.getResolveInfo().serviceInfo.packageName);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return active;
+    }
+
+    @NonNull
+    private Set<String> queryActiveDeviceAdminPackages() {
+        Set<String> active = new HashSet<>();
+        try {
+            DevicePolicyManager dpm = (DevicePolicyManager)
+                    appContext.getSystemService(Context.DEVICE_POLICY_SERVICE);
+            if (dpm == null) {
+                return active;
+            }
+            List<ComponentName> admins = dpm.getActiveAdmins();
+            if (admins != null) {
+                for (ComponentName admin : admins) {
+                    if (admin != null && admin.getPackageName() != null) {
+                        active.add(admin.getPackageName());
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return active;
+    }
+
+    @NonNull
+    @SuppressWarnings("deprecation")
+    private List<ResolveInfo> queryIntentActivitiesCompat(@NonNull Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return packageManager.queryIntentActivities(
+                    intent, PackageManager.ResolveInfoFlags.of(0)
+            );
+        }
+        return packageManager.queryIntentActivities(intent, 0);
     }
 
     @NonNull
@@ -195,25 +466,44 @@ public class AppScannerEngine {
     }
 
     @NonNull
-    private String resolveInstallerName(@Nullable String installerPackage) {
-        if (installerPackage == null || installerPackage.isEmpty()) {
-            return "Tidak diketahui (instalasi manual / ADB)";
-        }
-        if (PLAY_STORE_PACKAGE.equals(installerPackage)) {
-            return "Google Play Store";
-        }
-        if ("com.android.packageinstaller".equals(installerPackage)
-                || "com.google.android.packageinstaller".equals(installerPackage)
-                || "com.samsung.android.packageinstaller".equals(installerPackage)) {
-            return "Package Installer (APK manual)";
-        }
-        try {
-            ApplicationInfo info = packageManager.getApplicationInfo(installerPackage, 0);
-            CharSequence label = packageManager.getApplicationLabel(info);
-            return label != null ? label.toString() : installerPackage;
-        } catch (Exception e) {
+    private String resolveInstallerName(
+            @Nullable String installerPackage,
+            @NonNull InstallSourceType sourceType,
+            boolean matchesOemSignature
+    ) {
+        if (installerPackage != null) {
+            if (PLAY_STORE_PACKAGE.equals(installerPackage)) {
+                return "Google Play Store";
+            }
+            String trustedName = TRUSTED_STORE_NAMES.get(installerPackage);
+            if (trustedName != null) {
+                return trustedName;
+            }
+            String oemName = OEM_INSTALLER_NAMES.get(installerPackage);
+            if (oemName != null) {
+                return oemName;
+            }
+            if ("com.android.packageinstaller".equals(installerPackage)
+                    || "com.google.android.packageinstaller".equals(installerPackage)
+                    || "com.samsung.android.packageinstaller".equals(installerPackage)) {
+                return matchesOemSignature
+                        ? "Terverifikasi Sertifikat OEM"
+                        : "Package Installer (APK manual)";
+            }
+            try {
+                ApplicationInfo info = packageManager.getApplicationInfo(installerPackage, 0);
+                CharSequence label = packageManager.getApplicationLabel(info);
+                if (label != null && label.length() > 0) {
+                    return label.toString();
+                }
+            } catch (Exception ignored) {
+            }
             return installerPackage;
         }
+        if (sourceType == InstallSourceType.OEM_VERIFIED || matchesOemSignature) {
+            return "Terverifikasi Sertifikat OEM / Sistem";
+        }
+        return "Tidak diketahui (instalasi manual / ADB)";
     }
 
     @NonNull
@@ -236,14 +526,33 @@ public class AppScannerEngine {
     }
 
     @NonNull
-    private List<String> detectDangerousPermissions(@NonNull PackageInfo pkg) {
-        Set<String> found = new LinkedHashSet<>();
+    private List<PermissionStatus> detectPermissionStatuses(
+            @NonNull PackageInfo pkg,
+            boolean accessibilityActive,
+            boolean deviceAdminActive
+    ) {
+        Map<String, Boolean> grantedMap = new LinkedHashMap<>();
 
         if (pkg.requestedPermissions != null) {
-            for (String perm : pkg.requestedPermissions) {
-                if (PermissionCatalog.isMonitored(perm)) {
-                    found.add(perm);
+            int[] flags = pkg.requestedPermissionsFlags;
+            for (int i = 0; i < pkg.requestedPermissions.length; i++) {
+                String perm = pkg.requestedPermissions[i];
+                if (!PermissionCatalog.isMonitored(perm)) {
+                    continue;
                 }
+                boolean granted = false;
+                if (PermissionCatalog.BIND_ACCESSIBILITY_SERVICE.equals(perm)) {
+                    granted = accessibilityActive;
+                } else if (PermissionCatalog.BIND_DEVICE_ADMIN.equals(perm)) {
+                    granted = deviceAdminActive;
+                } else {
+                    boolean flagGranted = flags != null && i < flags.length
+                            && (flags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0;
+                    boolean pmGranted = packageManager.checkPermission(perm, pkg.packageName)
+                            == PackageManager.PERMISSION_GRANTED;
+                    granted = flagGranted || pmGranted;
+                }
+                grantedMap.put(perm, granted);
             }
         }
 
@@ -253,34 +562,61 @@ public class AppScannerEngine {
             if (components.services != null) {
                 for (ServiceInfo service : components.services) {
                     if (service != null && PermissionCatalog.isComponentPermission(service.permission)) {
-                        found.add(service.permission);
+                        boolean live = PermissionCatalog.BIND_ACCESSIBILITY_SERVICE.equals(service.permission)
+                                ? accessibilityActive
+                                : deviceAdminActive;
+                        grantedMap.put(service.permission, live);
                     }
                 }
             }
             if (components.receivers != null) {
                 for (ActivityInfo receiver : components.receivers) {
                     if (receiver != null && PermissionCatalog.isComponentPermission(receiver.permission)) {
-                        found.add(receiver.permission);
+                        boolean live = PermissionCatalog.BIND_DEVICE_ADMIN.equals(receiver.permission)
+                                ? deviceAdminActive
+                                : accessibilityActive;
+                        grantedMap.put(receiver.permission, live);
                     }
                 }
             }
         }
 
-        List<String> sorted = new ArrayList<>(found);
-        Collections.sort(sorted, new Comparator<String>() {
+        if (accessibilityActive) {
+            grantedMap.put(PermissionCatalog.BIND_ACCESSIBILITY_SERVICE, true);
+        }
+        if (deviceAdminActive) {
+            grantedMap.put(PermissionCatalog.BIND_DEVICE_ADMIN, true);
+        }
+
+        List<PermissionStatus> statuses = new ArrayList<>(grantedMap.size());
+        for (Map.Entry<String, Boolean> entry : grantedMap.entrySet()) {
+            PermissionCatalog.Info info = PermissionCatalog.infoOf(entry.getKey());
+            statuses.add(new PermissionStatus(
+                    info.getPermission(),
+                    info.getLabel(),
+                    info.getDescription(),
+                    Boolean.TRUE.equals(entry.getValue()),
+                    info.isCritical()
+            ));
+        }
+
+        Collections.sort(statuses, new Comparator<PermissionStatus>() {
             @Override
-            public int compare(String a, String b) {
-                return Integer.compare(PermissionCatalog.orderOf(a), PermissionCatalog.orderOf(b));
+            public int compare(PermissionStatus a, PermissionStatus b) {
+                if (a.isGranted() != b.isGranted()) {
+                    return a.isGranted() ? -1 : 1;
+                }
+                return Integer.compare(
+                        PermissionCatalog.orderOf(a.getPermission()),
+                        PermissionCatalog.orderOf(b.getPermission())
+                );
             }
         });
-        return sorted;
+        return statuses;
     }
 
     /**
-     * Algoritma penilaian risiko murni sesuai spesifikasi:
-     * - HIGH: Sideloaded dengan >= 1 izin kritis, ATAU Play Store dengan >= 3 izin kritis.
-     * - MEDIUM: Sideloaded tanpa izin kritis, ATAU Play Store dengan 1-2 izin kritis atau >= 3 izin sensitif biasa.
-     * - LOW: Play Store dengan izin wajar.
+     * Helper delegasi ke RiskScoringPolicy untuk kompatibilitas panggilan sederhana.
      */
     @NonNull
     public static RiskResult evaluateRisk(
@@ -288,69 +624,26 @@ public class AppScannerEngine {
             @NonNull String installerName,
             @NonNull List<String> permissions
     ) {
-        List<String> critical = new ArrayList<>();
-        List<String> regular = new ArrayList<>();
+        List<PermissionStatus> statuses = new ArrayList<>(permissions.size());
         for (String perm : permissions) {
-            if (PermissionCatalog.isCritical(perm)) {
-                critical.add(perm);
-            } else if (PermissionCatalog.isRegular(perm)) {
-                regular.add(perm);
-            }
+            PermissionCatalog.Info info = PermissionCatalog.infoOf(perm);
+            statuses.add(new PermissionStatus(
+                    info.getPermission(),
+                    info.getLabel(),
+                    info.getDescription(),
+                    true,
+                    info.isCritical()
+            ));
         }
-
-        List<String> reasons = new ArrayList<>();
-        RiskLevel level;
-
-        if (isSideloaded && !critical.isEmpty()) {
-            reasons.add("Aplikasi ini dipasang dari luar Google Play Store (sumber: " + installerName
-                    + "). Aplikasi dari sumber tidak resmi tidak melewati pemeriksaan Google Play Protect.");
-            reasons.add("Aplikasi meminta " + critical.size() + " izin kritis: "
-                    + joinPermissionLabels(critical)
-                    + ". Kombinasi sumber tidak resmi dan izin kritis adalah pola umum pada malware.");
-            level = RiskLevel.HIGH;
-        } else if (!isSideloaded && critical.size() >= 3) {
-            reasons.add("Meskipun berasal dari Google Play Store, aplikasi ini meminta "
-                    + critical.size() + " izin kritis sekaligus: " + joinPermissionLabels(critical)
-                    + ". Jumlah izin kritis sebanyak ini tidak wajar untuk kebanyakan aplikasi.");
-            level = RiskLevel.HIGH;
-        } else if (isSideloaded) {
-            reasons.add("Aplikasi ini dipasang dari luar Google Play Store (sumber: " + installerName
-                    + "), sehingga keasliannya tidak dapat dipastikan. Belum ditemukan izin kritis.");
-            if (!regular.isEmpty()) {
-                reasons.add("Aplikasi juga meminta izin sensitif: " + joinPermissionLabels(regular) + ".");
-            }
-            level = RiskLevel.MEDIUM;
-        } else if (!critical.isEmpty()) {
-            reasons.add("Aplikasi dari Google Play Store ini meminta " + critical.size()
-                    + " izin kritis: " + joinPermissionLabels(critical)
-                    + ". Pastikan izin tersebut memang sesuai dengan fungsi aplikasi.");
-            if (!regular.isEmpty()) {
-                reasons.add("Aplikasi juga meminta izin sensitif lain: " + joinPermissionLabels(regular) + ".");
-            }
-            level = RiskLevel.MEDIUM;
-        } else if (regular.size() >= 3) {
-            reasons.add("Aplikasi dari Google Play Store ini meminta " + regular.size()
-                    + " izin sensitif sekaligus: " + joinPermissionLabels(regular)
-                    + ". Periksa apakah semua izin tersebut memang dibutuhkan.");
-            level = RiskLevel.MEDIUM;
-        } else {
-            reasons.add("Aplikasi dipasang dari Google Play Store dan hanya meminta izin yang wajar.");
-            level = RiskLevel.LOW;
-        }
-
-        return new RiskResult(level, reasons);
-    }
-
-    @NonNull
-    private static String joinPermissionLabels(@NonNull List<String> permissions) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < permissions.size(); i++) {
-            if (i > 0) {
-                sb.append(", ");
-            }
-            sb.append(PermissionCatalog.labelOf(permissions.get(i)));
-        }
-        return sb.toString();
+        RiskScoringPolicy.Result res = RiskScoringPolicy.evaluate(
+                isSideloaded ? InstallSourceType.SIDELOADED : InstallSourceType.PLAY_STORE,
+                installerName,
+                statuses,
+                false,
+                false,
+                false
+        );
+        return new RiskResult(res.riskLevel, res.reasons);
     }
 
     /**
@@ -378,7 +671,17 @@ public class AppScannerEngine {
             }
         }
 
-        byte[] hashBytes = digest.digest();
+        return bytesToHex(digest.digest());
+    }
+
+    @NonNull
+    public static String sha256OfBytes(@NonNull byte[] data) throws NoSuchAlgorithmException {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        return bytesToHex(digest.digest(data));
+    }
+
+    @NonNull
+    private static String bytesToHex(@NonNull byte[] hashBytes) {
         StringBuilder hex = new StringBuilder(hashBytes.length * 2);
         for (byte b : hashBytes) {
             hex.append(String.format(Locale.US, "%02x", b));

@@ -21,10 +21,21 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/tvPermGrantStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_badge_pill"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/tvPermCriticalTag"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:text="KRITIS"
             android:textColor="@color/color_risk_high"
             android:textSize="11sp"

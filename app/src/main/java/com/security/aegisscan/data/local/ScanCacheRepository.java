@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Cache in-memory thread-safe untuk menyimpan hasil pindaian aplikasi (beserta Drawable icon)
@@ -53,6 +54,19 @@ public final class ScanCacheRepository {
         ScannedApp app = appMap.get(packageName);
         if (app != null) {
             app.setSha256Hash(sha256);
+        }
+    }
+
+    public synchronized void updateWhitelistState(@NonNull String packageName, boolean whitelisted) {
+        ScannedApp app = appMap.get(packageName);
+        if (app != null) {
+            app.setWhitelisted(whitelisted);
+        }
+    }
+
+    public synchronized void syncWhitelist(@NonNull Set<String> whitelistedPackages) {
+        for (ScannedApp app : appMap.values()) {
+            app.setWhitelisted(whitelistedPackages.contains(app.getPackageName()));
         }
     }
 }

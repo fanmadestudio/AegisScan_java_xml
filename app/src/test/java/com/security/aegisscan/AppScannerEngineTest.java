@@ -1,5 +1,6 @@
 package com.security.aegisscan;
 
+import com.security.aegisscan.data.model.InstallSourceType;
 import com.security.aegisscan.data.model.RiskLevel;
 import com.security.aegisscan.data.scanner.AppScannerEngine;
 import com.security.aegisscan.data.scanner.PermissionCatalog;
@@ -13,9 +14,25 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
 /**
- * Unit test JUnit 4 untuk memverifikasi algoritma penilaian risiko di AppScannerEngine.
+ * Unit test JUnit 4 untuk helper klasifikasi sumber instalasi dan evaluasi risiko di AppScannerEngine.
  */
 public class AppScannerEngineTest {
+
+    @Test
+    public void classifyInstallSource_recognizesPlayStoreTrustedStoreOemAndSideloaded() {
+        assertEquals(InstallSourceType.PLAY_STORE,
+                AppScannerEngine.classifyInstallSource("com.android.vending", false));
+        assertEquals(InstallSourceType.TRUSTED_STORE,
+                AppScannerEngine.classifyInstallSource("com.sec.android.app.samsungapps", false));
+        assertEquals(InstallSourceType.TRUSTED_STORE,
+                AppScannerEngine.classifyInstallSource("org.fdroid.fdroid", false));
+        assertEquals(InstallSourceType.OEM_VERIFIED,
+                AppScannerEngine.classifyInstallSource("com.google.android.apps.restore", false));
+        assertEquals(InstallSourceType.OEM_VERIFIED,
+                AppScannerEngine.classifyInstallSource(null, true));
+        assertEquals(InstallSourceType.SIDELOADED,
+                AppScannerEngine.classifyInstallSource("com.android.packageinstaller", false));
+    }
 
     @Test
     public void sideloadedWithOneCriticalPermission_isHighRisk() {
@@ -53,13 +70,14 @@ public class AppScannerEngineTest {
     }
 
     @Test
-    public void playStoreWithThreeRegularPermissions_isMediumRisk() {
+    public void playStoreWithFourRegularPermissions_isMediumRisk() {
         AppScannerEngine.RiskResult result = AppScannerEngine.evaluateRisk(
                 false,
                 "Google Play Store",
                 Arrays.asList(
                         PermissionCatalog.CAMERA,
                         PermissionCatalog.RECORD_AUDIO,
+                        PermissionCatalog.READ_CONTACTS,
                         PermissionCatalog.ACCESS_FINE_LOCATION
                 )
         );
