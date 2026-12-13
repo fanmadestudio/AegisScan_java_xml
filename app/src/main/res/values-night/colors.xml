@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cyber Security Palette (Dark Mode) -->
+    <color name="color_bg">#FF0F172A</color>
+    <color name="color_surface">#FF1E293B</color>
+    <color name="color_surface_variant">#FF273449</color>
+    <color name="color_outline">#FF475569</color>
+    <color name="color_divider">#FF334155</color>
+    <color name="color_text_primary">#FFE2E8F0</color>
+    <color name="color_text_secondary">#FF94A3B8</color>
+
+    <color name="color_primary">#FF10B981</color>
+    <color name="color_on_primary">#FF0F172A</color>
+    <color name="color_primary_container">#FF064E3B</color>
+    <color name="color_on_primary_container">#FFA7F3D0</color>
+    <color name="color_secondary">#FF38BDF8</color>
+
+    <!-- Risk Semantic Colors (Dark Mode) -->
+    <color name="color_risk_high">#FFF87171</color>
+    <color name="color_risk_high_bg">#FF5F1A1A</color>
+    <color name="color_risk_medium">#FFF59E0B</color>
+    <color name="color_risk_medium_bg">#FF5B3A06</color>
+    <color name="color_risk_low">#FF10B981</color>
+    <color name="color_risk_low_bg">#FF064E3B</color>
+</resources>
